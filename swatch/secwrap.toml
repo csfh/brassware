@@ -1,0 +1,9 @@
+format = 1
+publisher = "brassware.csfh.dev"
+repo = "csfh/brassware"
+name = "swatch"
+version = "0.1.0"
+
+[archive]
+path = "downloads/addons/swatch/0.1.0/swatch-0.1.0.zip"
+sha256 = "605a9301ae7c953c5f2810d76f7ba1595a8fd9a3f346efbe5ae7d736560ed1cc"
