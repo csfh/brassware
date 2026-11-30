@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Tests scripts/release.sh in a scratch repository: a throwaway gpg key (never yours), a bare repository standing in for
-# GitHub, and a stand-in `gh` that records what it was asked to do. Nothing outside the scratch folder is touched, and
-# nothing goes over the network.
+# GitHub, and a stand-in deploy command that records what the repository looked like when it was called. Nothing outside
+# the scratch folder is touched, and nothing goes over the network.
 #
 #   scripts/test_release.sh           (WAM=path/to/wam to use a built binary; otherwise wam is built)
 
@@ -78,24 +78,26 @@ git -C "$work" add -A
 git -C "$work" commit -q -m "demo addon"
 git -C "$work" push -q -u origin main
 
-# a stand-in gh
+# a stand-in deploy: records what the repository looked like at the moment it was called (is the release committed? has
+# anything been pushed yet?), and can be made to fail
 mkdir -p "$T/bin"
-cat >"$T/bin/gh" <<'SHIM'
+cat >"$T/bin/deploy" <<'SHIM'
 #!/usr/bin/env bash
-echo "$*" >>"$GH_LOG"
-case "$1 $2" in
-    "release view") [ -f "$GH_EXISTS" ] ;;
-    "release create") [ -z "${GH_FAIL_CREATE:-}" ] ;;
-    "auth token") echo faketoken ;;
-    *) exit 0 ;;
-esac
+{
+    echo "args: $*"
+    echo "head: $(git rev-parse HEAD)"
+    echo "remote: $(git --git-dir="$REMOTE" rev-parse main)"
+    echo "files: $(git show --name-only --format= HEAD | sort | tr '\n' ' ')"
+} >>"$DEPLOY_LOG"
+[ -z "${DEPLOY_FAIL:-}" ]
 SHIM
-chmod +x "$T/bin/gh"
-export GH_LOG="$T/gh.log" GH_EXISTS="$T/gh.exists"
-: >"$GH_LOG"
+chmod +x "$T/bin/deploy"
+export DEPLOY="$T/bin/deploy" DEPLOY_LOG="$T/deploy.log" REMOTE="$T/remote.git"
+: >"$DEPLOY_LOG"
 
 export PATH="$T/bin:$PATH" WAM="$wam" WAM_PUBLISHER=example.test WAM_REPO=owner/demo
 export WAM_SKIP_HOSTED_CHECK=1 WAM_SKIP_LIVE_VERIFY=1 WAM_KEY_FILE="$T/key.asc"
+site=www/public/downloads/addons/demo
 
 release() { (cd "$work" && scripts/release.sh "$@" </dev/null); }
 remote_head() { git -C "$T/remote.git" rev-parse main; }
@@ -104,8 +106,8 @@ reset_work() {
     git -C "$work" clean -qfd
     git -C "$work" checkout -q main
     git -C "$work" branch -q -D side 2>/dev/null
-    rm -f "$GH_EXISTS"
-    : >"$GH_LOG"
+    git -C "$work" remote set-url origin "$T/remote.git"
+    : >"$DEPLOY_LOG"
 }
 # main as published, then the addon bumped to $1 and committed: a releasable starting point
 base_state() {
@@ -119,37 +121,44 @@ before="$(remote_head)"
 out="$(release demo 2>&1)"
 status=$?
 [ "$status" = 0 ] && ok || bad "a local run succeeds ($out)"
-expect "the zip is built" test -f "$work/dist/demo-1.2.3.zip"
-expect "the zip holds the addon" bash -c "unzip -Z1 '$work/dist/demo-1.2.3.zip' | grep -qx 'Demo/Demo.toc'"
-expect_not "the zip leaves out Art/" bash -c "unzip -Z1 '$work/dist/demo-1.2.3.zip' | grep -q 'Art/'"
+zip="$work/$site/1.2.3/demo-1.2.3.zip"
+expect "the zip is built where the site serves it from" test -f "$zip"
+expect "the zip holds the addon" bash -c "unzip -Z1 '$zip' | grep -qx 'Demo/Demo.toc'"
+expect_not "the zip leaves out Art/" bash -c "unzip -Z1 '$zip' | grep -q 'Art/'"
+expect "secwrap.toml names that path on the publisher's site, and no Release" bash -c "grep -q '^path = \"downloads/addons/demo/1.2.3/demo-1.2.3.zip\"$' '$work/demo/secwrap.toml' && ! grep -q -E '^(tag|file) =' '$work/demo/secwrap.toml'"
 expect "secwrap.toml is written" grep -q '^version = "1.2.3"$' "$work/demo/secwrap.toml"
 expect "it names the publisher and repo" bash -c "grep -q 'publisher = \"example.test\"' '$work/demo/secwrap.toml' && grep -q 'repo = \"owner/demo\"' '$work/demo/secwrap.toml'"
 expect "the signature is written" test -f "$work/demo/secwrap.toml.asc"
 expect "the output says nothing was published" bash -c "echo '$out' | grep -q 'nothing was published'"
-expect "gh was never called" test ! -s "$GH_LOG"
+expect "the site was not deployed" test ! -s "$DEPLOY_LOG"
 expect "nothing was committed" test "$(git -C "$work" rev-list --count origin/main..main)" = 0
 expect "nothing was pushed" test "$(remote_head)" = "$before"
-expect "wam accepts what was made" "$wam" release verify "$work/demo/secwrap.toml" --archive "$work/dist/demo-1.2.3.zip" --key-file "$T/key.asc"
+expect "wam accepts what was made" "$wam" release verify "$work/demo/secwrap.toml" --archive "$zip" --key-file "$T/key.asc"
 
 # --- 2. a second local run is fine (the files are not committed yet) ---------------------------------------------------
 expect "a local run can be repeated" release demo
 
 # --- 3. --publish, answering no: nothing happens --------------------------------------------------------------------------
 expect_not "declining stops" bash -c "cd '$work' && echo n | scripts/release.sh demo --publish"
-expect "declining called gh only to look" bash -c "! grep -q 'release create' '$GH_LOG'"
+expect "declining deployed nothing" test ! -s "$DEPLOY_LOG"
 expect "declining committed nothing" test "$(git -C "$work" rev-list --count origin/main..main)" = 0
 
-# --- 4. --publish --yes: release, commit the two files together, push ------------------------------------------------------
-: >"$GH_LOG"
+# --- 4. --publish --yes: commit, deploy, push, in that order -------------------------------------------------------------
+: >"$DEPLOY_LOG"
 out="$(release demo --publish --yes 2>&1)"
 status=$?
 [ "$status" = 0 ] && ok || bad "publishing succeeds ($out)"
-expect "the Release is created for the tag, with the zip" grep -q 'release create demo-v1.2.3 dist/demo-1.2.3.zip --repo owner/demo --target main' "$GH_LOG"
-expect "one commit was made" test "$(git -C "$work" rev-list --count origin/main..main)" = 0
-expect "it was pushed" test "$(remote_head)" = "$(git -C "$work" rev-parse main)"
-expect "the commit holds exactly the two signed files" bash -c "test \"\$(git -C '$work' show --name-only --format= HEAD | sort | tr '\n' ' ')\" = 'demo/secwrap.toml demo/secwrap.toml.asc '"
+head_now="$(git -C "$work" rev-parse main)"
+expect "the site was deployed once, without being asked again" bash -c "test \"\$(grep -c '^args:' '$DEPLOY_LOG')\" = 1 && grep -q '^args: --yes$' '$DEPLOY_LOG'"
+expect "at deploy time the release was already committed here" bash -c "grep -q '^head: $head_now$' '$DEPLOY_LOG'"
+expect "at deploy time nothing had been pushed yet" bash -c "! grep -q '^remote: $head_now$' '$DEPLOY_LOG'"
+expect "at deploy time the commit held the zip and the two signed files" bash -c "grep -q '^files: demo/secwrap.toml demo/secwrap.toml.asc $site/1.2.3/demo-1.2.3.zip $' '$DEPLOY_LOG'"
+expect "no commit is left unpushed" test "$(git -C "$work" rev-list --count origin/main..main)" = 0
+expect "it was pushed after the deploy" test "$(remote_head)" = "$head_now"
+expect "the commit holds exactly the zip and the two signed files" bash -c "test \"\$(git -C '$work' show --name-only --format= HEAD | sort | tr '\n' ' ')\" = 'demo/secwrap.toml demo/secwrap.toml.asc $site/1.2.3/demo-1.2.3.zip '"
 expect "its subject names the addon and version" bash -c "git -C '$work' log -1 --format=%s | grep -q 'release(demo)'"
 expect "the working tree is clean" test -z "$(git -C "$work" status --porcelain)"
+expect "the archive is committed in the repository" git -C "$work" cat-file -e "HEAD:$site/1.2.3/demo-1.2.3.zip"
 
 # --- 5. the same version again is refused ---------------------------------------------------------------------------------
 refuses "an already released version is refused, and says so" "already released" demo
@@ -172,10 +181,13 @@ refuses "an unknown option" "unknown option" demo --frobnicate
 refuses "two addons" "one addon at a time" demo other
 refuses "--version that disagrees with the .toc" "change the .toc first" demo --version 9.9.9
 expect "--version that agrees is fine" release demo --version 1.4.0
-: >"$GH_EXISTS"
-refuses "a Release that already exists is refused" "already exists" demo --publish --yes
-expect "and nothing was created" bash -c "! grep -q 'release create' '$GH_LOG'"
-rm -f "$GH_EXISTS"
+mkdir -p "$work/$site/1.4.0"
+printf 'an archive that is out there\n' >"$work/$site/1.4.0/demo-1.4.0.zip"
+git -C "$work" add -f "$site"
+git -C "$work" commit -q -m "an archive of 1.4.0 without its release"
+refuses "an archive of this version that is already committed is refused" "already committed" demo --publish --yes
+expect "and nothing was deployed" test ! -s "$DEPLOY_LOG"
+git -C "$work" reset -q --hard HEAD~1
 git -C "$work" checkout -q -b side
 refuses "--publish from a branch other than main is refused" "releases from main" demo --publish --yes
 git -C "$work" checkout -q main
@@ -189,15 +201,27 @@ printf '## Version: one.two\n' >"$work/demo/Demo/Demo.toc"
 git -C "$work" commit -q -am "odd version"
 refuses "a version that is not x.y.z" "not a version" demo
 
-# --- 7b. the order: the Release first; if it cannot be created, nothing is committed or pushed -------------------------------
+# --- 7b. failures after the commit: a failed deploy pushes nothing, a failed push after the deploy says so loudly --------------
 base_state 1.6.0
 head_before="$(git -C "$work" rev-parse main)"
 remote_before="$(remote_head)"
-out="$(GH_FAIL_CREATE=1 release demo --publish --yes 2>&1)"
+out="$(DEPLOY_FAIL=1 release demo --publish --yes 2>&1)"
 status=$?
-[ "$status" -ne 0 ] && ok || bad "a failing Release creation fails the run"
-expect "nothing was committed after the failed Release" test "$(git -C "$work" rev-parse main)" = "$head_before"
-expect "nothing was pushed after the failed Release" test "$(remote_head)" = "$remote_before"
+[ "$status" -ne 0 ] && ok || bad "a failing deploy fails the run"
+expect "the failed deploy says nothing was pushed and how to go on" bash -c "echo '$out' | grep -q 'deploy FAILED, so nothing was pushed' && echo '$out' | grep -q 'git push origin main'"
+expect "nothing was pushed after the failed deploy" test "$(remote_head)" = "$remote_before"
+expect "the release is committed here, one commit" test "$(git -C "$work" rev-list --count "$head_before"..main)" = 1
+
+base_state 1.7.0
+remote_before="$(remote_head)"
+git -C "$work" remote set-url origin "$T/does-not-exist.git"
+out="$(release demo --publish --yes 2>&1)"
+status=$?
+[ "$status" -ne 0 ] && ok || bad "a failing push fails the run"
+expect "the failed push says that the archive is live and GitHub lacks the signed file" bash -c "echo '$out' | grep -q 'DEPLOYED, BUT THE PUSH FAILED' && echo '$out' | grep -q 'cannot install demo 1.7.0'"
+expect "the site had been deployed before the push was tried" bash -c "grep -q '^args: --yes$' '$DEPLOY_LOG'"
+expect "nothing reached the remote" test "$(remote_head)" = "$remote_before"
+git -C "$work" remote set-url origin "$T/remote.git"
 
 # --- 8. no signing key -----------------------------------------------------------------------------------------------------
 reset_work
