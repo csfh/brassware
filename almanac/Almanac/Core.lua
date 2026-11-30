@@ -2,8 +2,10 @@
 --
 --   When:   (1) a few seconds after the world first loads (login or /reload), when quests, bags and spells have
 --           finished loading, and (2) at PLAYER_LOGOUT (logout, quit or /reload): the game only writes saved variables
---           then, so the logout snapshot is what the file shows as latest, the freshest state of the session.
---           Zoning and instance loads do not take new ones. Almanac.Snapshot() takes one on demand.
+--           then, so that snapshot is what the file shows as latest. A real quit can fire it after the player is
+--           gone (max health 0, one level low, empty bags); that one is skipped and the session's snapshot stays.
+--           A /reload still has the player. Zoning and instance loads do not take new ones. Almanac.Snapshot() takes
+--           one on demand.
 --   What:   every registered section (Sections\*.lua). Other addons can add their own with Almanac.RegisterSection.
 --   Where:  AlmanacDB.characters["Name-Realm"].snapshots[id], newest id also in .latest, history in .order.
 --   Latest: three sentinels say which snapshot is the newest: AlmanacDB.latest (across all characters),
@@ -202,6 +204,15 @@ end
 -- Triggers
 --------------------------------------------------------------------------------
 
+-- Max health 0 means the player is already gone (a real quit). A secret or a missing function is not that:
+-- a /reload still has a health total, and a client without the call is left to record as before.
+local function playerTornDown()
+    if type(UnitHealthMax) ~= "function" then return false end
+    local health = UnitHealthMax("player")
+    if type(health) ~= "number" or Almanac.isSecret(health) then return false end
+    return health <= 0
+end
+
 local started = false
 local frame = CreateFrame("Frame")
 frame:RegisterEvent("PLAYER_ENTERING_WORLD")
@@ -215,9 +226,9 @@ frame:SetScript("OnEvent", function(_, event, a, b)
         local trigger = a and "login" or (b and "reload" or "world")
         C_Timer.After(DELAY, function() Almanac.Snapshot(trigger) end)
     elseif event == "PLAYER_LOGOUT" then
-        -- Saved variables are written right after this event: take the final snapshot of the session now. Skipped if
-        -- the world never loaded (nothing to read).
-        if started then pcall(Almanac.Snapshot, "logout") end
+        -- Saved variables are written right after this event. Skipped if the world never loaded, and if the client
+        -- has already torn the player down: max health 0 is that shell, and recording it would replace the session.
+        if started and not playerTornDown() then pcall(Almanac.Snapshot, "logout") end
     elseif event == "TIME_PLAYED_MSG" then
         -- Whenever the player types /played: remember it (asking for it ourselves would print to chat).
         local db = database()

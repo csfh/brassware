@@ -11,11 +11,12 @@ Twice per session:
 
 1. **8 seconds after the world first loads** (login or `/reload`), when quests, bags and spells have finished loading
    (`trigger` = `login` or `reload`).
-2. **At `PLAYER_LOGOUT`** (logout, quit or `/reload`), `trigger` = `logout`.
+2. **At `PLAYER_LOGOUT`** (logout, quit or `/reload`), `trigger` = `logout`, when the player is still readable.
 
-The game only writes saved variables at logout or `/reload`, so the file you read always ends with the **logout**
-snapshot: the freshest state of the last session (the login one is there too, for comparing). While you are playing,
-the file on disk still shows the previous session. Zoning and instance loads never take snapshots.
+The game only writes saved variables at logout or `/reload`, so that snapshot is what the file shows as latest.
+A real quit can fire after the client has torn the player down (max health 0); that one is skipped and the session's
+last good snapshot stays. While you are playing, the file on disk still shows the previous session. Zoning and
+instance loads never take snapshots.
 `Almanac.Snapshot()` takes one on demand.
 
 ## Where the data is
