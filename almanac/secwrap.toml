@@ -1,0 +1,9 @@
+format = 1
+publisher = "brassware.csfh.dev"
+repo = "csfh/brassware"
+name = "almanac"
+version = "0.1.0"
+
+[archive]
+path = "downloads/addons/almanac/0.1.0/almanac-0.1.0.zip"
+sha256 = "3c30adcb3180220a95a307fb17ba8472b73af6cb0894cd4ce54136949a6403c0"
