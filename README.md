@@ -94,7 +94,9 @@ columns) and `tools/test_tuck.lua` (taking them off the rim and giving them back
 
 ## Installing
 
-Copy the `src` folder into the game's `Interface/AddOns` folder and name the copy `Brassware`.
+For the Forever client (interface 16001). Download `Brassware-<version>.zip` from the
+[latest release](https://github.com/csfh/brassware/releases/latest) and unzip it into the game's `Interface/AddOns` folder (the zip
+holds the `Brassware` folder). Or, from a checkout, copy `src` into `Interface/AddOns` and name the copy `Brassware`.
 
 ## Licence
 
