@@ -1,0 +1,9 @@
+format = 1
+publisher = "brassware.csfh.dev"
+repo = "csfh/brassware"
+name = "brassware"
+version = "0.1.0"
+
+[archive]
+path = "downloads/addons/brassware/0.1.0/brassware-0.1.0.zip"
+sha256 = "739a4aae0fa57dd2871758d7c0730d16a4dd9cb80331f393e7ad30951b04e6a8"
