@@ -1,0 +1,9 @@
+format = 1
+publisher = "brassware.csfh.dev"
+repo = "csfh/brassware"
+name = "tally"
+version = "0.1.0"
+
+[archive]
+path = "downloads/addons/tally/0.1.0/tally-0.1.0.zip"
+sha256 = "e4f908e47076ecad4a834bb91702d8f15cd45b141be21be660ae273235d10673"
