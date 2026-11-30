@@ -1,0 +1,9 @@
+format = 1
+publisher = "brassware.csfh.dev"
+repo = "csfh/brassware"
+name = "toaster"
+version = "0.4.0"
+
+[archive]
+path = "downloads/addons/toaster/0.4.0/toaster-0.4.0.zip"
+sha256 = "357db1d750ba1fb1db9864bf4aff8e974e2dc859f54b5b7f6cb77397da859cf4"
