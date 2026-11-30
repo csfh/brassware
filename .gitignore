@@ -1,2 +1,7 @@
 __pycache__/
 /.claude/
+/site/www/node_modules/
+/site/www/dist/
+/site/www/.astro/
+/site/.cloudflare/
+/site/www/.wrangler/

@@ -1,0 +1,18 @@
+# scripts
+
+What belongs to no single Brassware addon: the offline tests that load several of them, the test runner, the release
+script and the icon builder. They expect the addon repositories to be checked out side by side in one folder
+(`wow/almanac`, `wow/atelier`, `wow/brassware`, `wow/halo`, `wow/swatch`, `wow/tally`, `wow/toaster`); this repository is
+`wow/brassware`, so these files are in `wow/brassware/scripts`.
+
+| | |
+| --- | --- |
+| `run_tests.sh` | runs every addon's offline tests (`tools/test_*.lua`, from that repository's root) and the ones below |
+| `tests/test_addons.lua` | loads each addon's real `Minimap.lua` against a stub game and a fake Brassware |
+| `tests/test_media.lua` | checks Swatch's media against its files and against the names Atelier's presets and Tally's bar ask for |
+| `tests/test_atelier.lua` | Atelier's real `Catalog.lua`, `Types.lua` and `Api.lua` with Tally on top |
+| `release.sh` | builds an addon's installable zip (`<Addon>/` from `src/`, without `Art/`) and, with `--publish`, makes the GitHub Release of it |
+| `test_release.sh` | tests the zip `release.sh` builds |
+| `tools/make_icons.py` | rebuilds every addon's icon texture from its painted `src/Art/Icon.png` (needs Pillow and NumPy) |
+
+Needs `lua5.1` and `luajit` (Toaster's style lint). The site and its deploy script are in [`../site`](../site/).

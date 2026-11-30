@@ -81,13 +81,13 @@ protects), map pins (`HandyNotes`, `TomTom`, `GatherMate` and the like), and Bra
 `src/Brassware.lua` (the registry), `Discover.lua` (finds the other addons' buttons), `Flyout.lua` (the window), `Minimap.lua` (the button, `BrasswareDB`,
 `/brassware`), `Media/Brassware.tga` (the icon; the 1024 px source is `Art/Icon.png`).
 
-`wow-scripts/tools/make_icons.py` (in the wow-scripts repository) rebuilds the icon texture of every addon in the set (`<repo>/src/Media/<Addon>.tga`, 256 px) from its
+`scripts/tools/make_icons.py` rebuilds the icon texture of every addon in the set (`<repo>/src/Media/<Addon>.tga`, 256 px) from its
 painted source `Art/Icon.png`: it cuts the dark purple background out (drawn inside the round mask it showed as a
 magenta ring), crops so the subject fills the mask, and writes an uncompressed 32-bit TGA. Needs Pillow and NumPy:
-`python3 wow-scripts/tools/make_icons.py [addon ...]`.
+`python3 scripts/tools/make_icons.py [addon ...]`.
 
 Offline checks, run from anywhere with `lua5.1`: `tools/test_brassware.lua` (the registry, the layout, the button and
-the flyout against a stub game; `tools/world.lua` is the stub) and `wow-scripts/tests/test_addons.lua` (loads each of the six
+the flyout against a stub game; `tools/world.lua` is the stub) and `scripts/tests/test_addons.lua` (loads each of the six
 addons' real `Minimap.lua` and checks what they do with a Brassware that takes, refuses or is missing) and
 `tools/test_discover.lua` (the other addons' buttons: what is found and filtered, the two groups and the rule, the
 columns) and `tools/test_tuck.lua` (taking them off the rim and giving them back), `tools/test_names.lua` (the names) and `tools/test_width.lua` (how wide the flyout is). None can show how it looks in the game, or that the client's real buttons, and the addons that own them, behave like the stubs.
@@ -101,3 +101,12 @@ holds the `Brassware` folder). Or, from a checkout, copy `src` into `Interface/A
 ## Licence
 
 MIT, see [LICENSE](LICENSE).
+
+## What is in this repository
+
+| | |
+| --- | --- |
+| `src/` | the Brassware addon (copy it into `Interface/AddOns` as `Brassware`, or take the zip from the latest release) |
+| `tools/` | its offline tests |
+| `scripts/` | what serves all the Brassware addons: the test runner, the release script, the cross-addon tests and the icon builder ([`scripts/README.md`](scripts/README.md)) |
+| `site/` | the source of [brassware.csfh.dev](https://brassware.csfh.dev) and its deploy script ([`site/README.md`](site/README.md)) |

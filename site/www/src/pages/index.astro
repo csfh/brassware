@@ -1,0 +1,31 @@
+---
+import Base from '../layouts/Base.astro';
+import { readAddons } from '../lib/addons';
+
+const addons = readAddons();
+---
+
+<Base title="Brassware">
+  <h1>Brassware</h1>
+  <p class="lead">A set of addons for the World of Warcraft Forever client.</p>
+
+  <ul class="addons">
+    {
+      addons.map((addon) => (
+        <li class="addon">
+          <h2>
+            {addon.title}
+            <span class="version">{addon.version}</span>
+          </h2>
+          <p>{addon.summary}</p>
+          <p>
+            <a href={`https://github.com/csfh/${addon.pkg}/releases/latest`}>Download {addon.title} {addon.version}</a> ·
+            <a href={`https://github.com/csfh/${addon.pkg}`}>Source</a>
+          </p>
+        </li>
+      ))
+    }
+  </ul>
+
+  <p>To install one, unzip its download into the game's <code>Interface/AddOns</code> folder: the zip holds the addon's folder (for example <code>Toaster</code>).</p>
+</Base>
