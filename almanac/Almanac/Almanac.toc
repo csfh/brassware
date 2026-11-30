@@ -1,0 +1,31 @@
+## Interface: 16001
+## Title: Almanac
+## Group: Brassware
+## Notes: Takes a full snapshot of your character (quests, gear, bags, spells, skills, reputations and more) into the saved variables each session, for agents and other addons to read. A minimap button or /almanac shows the latest snapshot; /almanac minimap hides or shows the button.
+## Version: 0.1.0
+## IconTexture: Interface\AddOns\Almanac\Media\Almanac
+## OptionalDeps: Brassware
+## SavedVariables: AlmanacDB
+## X-License: MIT
+
+Util.lua
+Core.lua
+
+Sections\Character.lua
+Sections\Equipment.lua
+Sections\Bags.lua
+Sections\Bank.lua
+Sections\Quests.lua
+Sections\Spells.lua
+Sections\Talents.lua
+Sections\Skills.lua
+Sections\Reputation.lua
+Sections\Currencies.lua
+Sections\Achievements.lua
+Sections\Auras.lua
+Sections\World.lua
+Sections\Actions.lua
+Sections\Collections.lua
+Sections\Addons.lua
+Viewer.lua
+Minimap.lua

@@ -1,0 +1,13 @@
+## Interface: 16001
+## Title: Brassware
+## Group: Brassware
+## Notes: One minimap button for every Brassware addon (Almanac, Atelier, Halo, Swatch, Tally, Toaster): click it and a small list holds their buttons, and under them a rule and every other addon's minimap button, which it takes off the rim (/brassware rim switches between that and leaving them on the rim). An addon that finds Brassware puts its button there instead of on the minimap's rim, and keeps its own rim button when Brassware is not installed. /brassware opens the flyout, /brassware minimap hides or shows the button.
+## Version: 0.1.0
+## IconTexture: Interface\AddOns\Brassware\Media\Brassware
+## SavedVariables: BrasswareDB
+## X-License: MIT
+
+Brassware.lua
+Discover.lua
+Flyout.lua
+Minimap.lua

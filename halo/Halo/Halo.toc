@@ -1,0 +1,15 @@
+## Interface: 16001
+## Title: Halo
+## Group: Brassware
+## Notes: A ring round the mouse pointer that you can always find, and that carries information: its colour follows what is under the pointer, it pulses in combat, an outer ring fills as you cast, an inner arc fills over the global cooldown, it breaks into dashes when your target is out of range, glows red when your health is low, and ripples when the pointer has been still. A minimap button opens the settings (right-click tests every signal, as /halo test does); /halo minimap hides or shows the button.
+## Version: 0.2.0
+## IconTexture: Interface\AddOns\Halo\Media\Halo
+## OptionalDeps: Brassware
+## SavedVariables: HaloDB
+## X-License: MIT
+
+Settings.lua
+Page.lua
+Core.lua
+Options.lua
+Minimap.lua

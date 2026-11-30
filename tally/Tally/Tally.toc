@@ -1,0 +1,18 @@
+## Interface: 16001
+## Title: Tally
+## Group: Brassware
+## Notes: A status bar you click through: experience, reputation, honor and gold per hour in one bar over the stock one. Restyle it with Atelier. A minimap button or /tally opens the settings; /tally reset starts the gold per hour session over.
+## Version: 0.1.0
+## IconTexture: Interface\AddOns\Tally\Media\Tally
+## Dependencies: Swatch
+## OptionalDeps: Atelier, Brassware
+## SavedVariables: TallyDB
+## X-License: MIT
+
+Tally.lua
+Readings.lua
+Build.lua
+Bar.lua
+Page.lua
+Minimap.lua
+Atelier.lua

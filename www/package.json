@@ -1,0 +1,19 @@
+{
+  "name": "brassware-www",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "The Brassware website: the addons, how to install them, and the publisher key wam checks releases against.",
+  "scripts": {
+    "dev": "astro dev",
+    "build": "astro build",
+    "preview": "astro preview",
+    "test": "astro build && node --test --test-concurrency=1 tests/"
+  },
+  "dependencies": {
+    "astro": "7.4.13"
+  },
+  "engines": {
+    "node": ">=22.23.4"
+  }
+}

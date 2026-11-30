@@ -1,0 +1,34 @@
+---
+import Base from '../layouts/Base.astro';
+import { readAddons } from '../lib/addons';
+
+const addons = readAddons();
+---
+
+<Base title="Brassware">
+  <h1>Brassware</h1>
+  <p class="lead">A set of addons for the World of Warcraft Forever client.</p>
+
+  <ul class="addons">
+    {
+      addons.map((addon) => (
+        <li class="addon">
+          <h2>
+            {addon.title}
+            <span class="version">{addon.version}</span>
+            
+            {addon.released ? <span class="badge">install with wam</span> : <span class="badge soon">not released yet</span>}
+          </h2>
+          <p>{addon.summary}</p>
+          {addon.released && (
+            <p>
+              <code>wam use csfh/brassware:{addon.pkg}</code>
+            </p>
+          )}
+        </li>
+      ))
+    }
+  </ul>
+
+  <p>See <a href="/install/">how to install</a> the released ones.</p>
+</Base>
