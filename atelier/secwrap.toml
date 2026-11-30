@@ -1,0 +1,9 @@
+format = 1
+publisher = "brassware.csfh.dev"
+repo = "csfh/brassware"
+name = "atelier"
+version = "0.1.0"
+
+[archive]
+path = "downloads/addons/atelier/0.1.0/atelier-0.1.0.zip"
+sha256 = "a6b462dea51d7ee8e589c004491616489089ad7146118ce3abc0c00f79c1cff5"
