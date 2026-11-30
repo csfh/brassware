@@ -15,7 +15,7 @@ For a package `NAME` in a repository `OWNER/REPO`:
 |---|---|---|
 | `NAME/secwrap.toml` | in the repository (`secwrap.toml` at the root for a repository that is one package) | the description below |
 | `NAME/secwrap.toml.asc` | beside it, committed **in the same commit** | a detached, armoured OpenPGP signature over the exact bytes of `secwrap.toml` |
-| the archive | a file attached to a GitHub Release of the repository | what is installed; a zip in format 1 |
+| the archive | a file on the publisher's own site, at `https://PUBLISHER/PATH` (the `path` of `secwrap.toml`) | what is installed; a zip in format 1 |
 | `https://PUBLISHER/.well-known/secwrap/key.asc` | the publisher's own domain | exactly one armoured OpenPGP public key (with its subkeys) |
 
 `secwrap.toml` is never inside the archive: it carries the archive's hash, so it cannot be part of it.
@@ -31,15 +31,21 @@ version   = "0.2.0"                # semver, no leading v
 # expires = "2027-06-01T00:00:00Z" # optional, RFC 3339, in quotes
 
 [archive]
-tag    = "toaster-v0.2.0"          # the GitHub Release that holds the file: a hosting label, no trust in it
-file   = "Toaster-0.2.0.zip"       # the Release asset's name: letters, digits . _ - and ending in .zip
+path   = "downloads/addons/toaster/0.2.0/toaster-0.2.0.zip"   # where the zip is on PUBLISHER's site
 sha256 = "7f3a...64 hex digits"
 ```
 
 Read strictly: an unknown field, a missing field, or any other `format` is an error (a field a client does not know could
 change what the file means; raise `format` to add one). Values that end up in a path, a URL or a comparison are held to narrow
-character sets: `name` is `[a-z0-9_-]`, `tag` and `file` are `[A-Za-z0-9._-]` and do not begin with `-` or `.`, `publisher`
-is a plain public DNS name (no IP address, port, path, userinfo or local-network name).
+character sets: `name` is `[a-z0-9_-]`, `publisher` is a plain public DNS name (no IP address, port, path, userinfo or
+local-network name), and `path` is folders and a file name made of `[A-Za-z0-9._-]` (no part begins with `-` or `.`, none is
+empty, there is no leading or trailing `/`, the file ends in `.zip`, 256 characters at most), so that joined to
+`https://PUBLISHER/` it can only be a file on that site: nothing that changes the host, the port or the query, nothing that
+climbs out of a folder, nothing percent-encoded. It is a path and not a URL on purpose: what is signed cannot name another host.
+
+The chain has two hosts. GitHub holds the signed `secwrap.toml` (and with it the archive's hash); the publisher's own site holds
+the key and the archive. A site that is compromised can swap the archive but not the hash it is checked against; GitHub, if
+compromised, cannot make a signature. Neither alone gets an altered archive installed.
 
 ## The chain a client follows
 
@@ -47,7 +53,7 @@ is a plain public DNS name (no IP address, port, path, userinfo or local-network
  PUBLISHER (release time)                      GITHUB (untrusted)                 CLIENT (install time)
  ------------------------                      ------------------                 ---------------------
  1 build the archive
- 2 upload it  ------------------------------->  Release asset
+ 2 put it on your site  -------------------->  (your own site, see below)
  3 write secwrap.toml:
      publisher / repo / name   <- bound to who, where, what
      version                   <- compared with what is installed
@@ -75,7 +81,8 @@ is a plain public DNS name (no IP address, port, path, userinfo or local-network
                                                                                        name are the ones asked for, not
                                                                                        expired, version not older than
                                                                                        installed, same version = same hash
-                                  the archive from the Release  <-------------------- 7 download it
+                    https://PUBLISHER/PATH (the archive)  <--------------- 7 download it (HTTPS, no credentials,
+                                                                                         no redirects, 128 MB at most)
                                                                                      8 SHA-256 equals the signed one
                                                                                      9 unpack safely, only into folders
                                                                                        the client owns
@@ -97,7 +104,8 @@ Nothing is unpacked or written to the AddOns folder before step 8 has passed. (A
 | An old genuine release replayed to force a downgrade | the version is not lower than the installed one (6) |
 | The same version re-published with other bytes | the same version must have the same SHA-256 (6) |
 | `secwrap.toml` and its signature taken from different states | both are read from one commit (1) |
-| The key fetch used to reach other hosts or leak a credential | HTTPS only, no redirects, the domain must be a plain public name, and no token is ever sent to it |
+| The key or archive fetch used to reach other hosts or leak a credential | HTTPS only, no redirects, the domain must be a plain public name, and no token is ever sent to it (a client of its own, never the GitHub one) |
+| The signed text steering the download to another host or file | `archive.path` is joined to the signed publisher's own address and may hold nothing that changes host, port, query or folder |
 | A malicious archive (path tricks, links, huge) | the safe unpack (9) |
 
 ## What it does not stop
@@ -110,10 +118,12 @@ and the client program itself, which nothing verifies.
 ## Publishing, short
 
 1. `wam release export-key --key FPR` and serve the output at `https://PUBLISHER/.well-known/secwrap/key.asc`.
-2. Zip the package, upload the zip to a published (not draft) GitHub Release.
-3. `wam release sign ARCHIVE --repo OWNER/REPO --name NAME --version X.Y.Z --publisher PUBLISHER --key FPR --out NAME`
+2. Zip the package and put the zip on your site at a path of your choice, for example
+   `downloads/addons/NAME/X.Y.Z/NAME-X.Y.Z.zip`. Never replace a file that is already published.
+3. `wam release sign ARCHIVE --repo OWNER/REPO --name NAME --version X.Y.Z --publisher PUBLISHER --path PATH --key FPR --out NAME`
    writes and **self-checks** `secwrap.toml` and `secwrap.toml.asc`.
-4. Commit both files together.
+4. Make the archive live, **then** commit both files together and push: a client finds the signed file first and the archive
+   second, so a signed file that is visible before its archive is a release that cannot be installed yet.
 
 Rotating the key: publish the new key at the URL; every user is asked once to approve the new fingerprint
 (`wam publisher trust PUBLISHER`). Revoking: publish the key with its revocation certificate; installers refuse anything

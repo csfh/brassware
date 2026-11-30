@@ -51,8 +51,9 @@ verified and installed:
 "brassware.csfh.dev" = "83120AC689D4B8408E1FD9CD10B192B51F0201B8"
 ```
 
-For a private repository, put a token that can read it in `GITHUB_TOKEN` (or `GH_TOKEN`), for example
-`export GITHUB_TOKEN=$(gh auth token)`. The token is sent only to `api.github.com`; never to a publisher's domain.
+A public repository needs no token. For a private one, put a token that can read it in `GITHUB_TOKEN` (or `GH_TOKEN`), for
+example `export GITHUB_TOKEN=$(gh auth token)`. The token is sent only to `api.github.com` (where `secwrap.toml` is read);
+never to a publisher's domain, where the key and the archive come from.
 
 ## Finding the game
 
@@ -77,8 +78,8 @@ The anchor is **your approval of a publisher's key**, nothing built into wam. A 
    subkey, not revoked, inside its validity: a publisher can revoke by publishing the revocation);
 4. the signed text is for the repository and package you asked for and has not expired, and its version is not older than
    the one installed;
-5. the archive downloaded from that repository's GitHub Release assets has the SHA-256 that was signed, checked before
-   anything is unpacked or written to the AddOns folder;
+5. the archive downloaded from the publisher's own site (`https://<publisher>/<the signed path>`, HTTPS, no credentials, no
+   redirects) has the SHA-256 that was signed, checked before anything is unpacked or written to the AddOns folder;
 6. the unpack is safe: no `..`, no links, size caps, and only folders wam owns.
 
 `secwrap.toml` and its signature are read from one commit of the repository (the newest that changed `secwrap.toml`, or the
@@ -98,7 +99,8 @@ on Linux and macOS and in `%APPDATA%\\wam` on Windows.
 
 ## Making a release
 
-You need a `gpg` key, a domain that can serve one static file, and a GitHub Release per version.
+You need a `gpg` key and a site that can serve static files: your key, and one archive per version. Archives are not put on
+GitHub Releases; they are served by the publisher.
 
 ```sh
 # once: publish your public key at https://DOMAIN/.well-known/secwrap/key.asc
@@ -106,22 +108,26 @@ wam release export-key --key FINGERPRINT > key.asc
 
 # per release, from the repository root: zip the addon folders at the top level of the archive
 (cd toaster && zip -r ../Toaster-0.2.0.zip Toaster)         # the zip holds Toaster/Toaster.toc ...
+# put the zip on your site at a path of your choice, never replacing one that is published, and deploy
+#   https://DOMAIN/downloads/addons/toaster/0.2.0/Toaster-0.2.0.zip
 wam release sign Toaster-0.2.0.zip --repo csfh/brassware --name toaster --version 0.2.0 \
-    --publisher DOMAIN --key FINGERPRINT --out toaster     # writes toaster/secwrap.toml and toaster/secwrap.toml.asc
-# then: publish a GitHub Release (not a draft: drafts cannot be found) for the tag toaster-v0.2.0, or the --tag you
-# gave, with the zip attached, and commit toaster/secwrap.toml and toaster/secwrap.toml.asc TOGETHER in one commit
+    --publisher DOMAIN --path downloads/addons/toaster/0.2.0/Toaster-0.2.0.zip \
+    --key FINGERPRINT --out toaster                        # writes toaster/secwrap.toml and toaster/secwrap.toml.asc
+# then, once the archive is live: commit toaster/secwrap.toml and toaster/secwrap.toml.asc TOGETHER in one commit and push
 ```
 
 In this repository one script does all of that for an addon, from its `.toc` version:
 
 ```sh
 scripts/release.sh toaster              # zip (without Art/), sign, check; publishes nothing
-scripts/release.sh toaster --publish    # then, after asking: GitHub Release, commit, push, and a live install check
+scripts/release.sh toaster --publish    # then, after asking: commit, deploy the site, push, and a live install check
 ```
 
 It signs with git's `user.signingkey` (or `WAM_KEY`) through your gpg, so gpg may ask for your passphrase. It releases only
-what is committed, only forward, only once, and only from `main`; and it creates the Release before pushing the signed
-files. `scripts/test_release.sh` tests it in a scratch repository with a throwaway key and a stand-in `gh`.
+what is committed, only forward, only once, and only from `main`; it keeps the archive in the repository under
+`www/public/downloads/addons/` (committed, so every deploy of the site carries it, and never rewritten), and it deploys the
+site before pushing the signed files. `scripts/test_release.sh` tests it in a scratch repository with a throwaway key and a
+stand-in for the deploy.
 
 `wam release sign` writes the two files, and before it says anything it checks them the way an installer would against the
 public key gpg exports for your key; it also warns when the key at your domain is not the one that signed. Commit both files
@@ -165,8 +171,8 @@ endings rewritten, which is why the repository marks `secwrap.toml`, `secwrap.to
   prevented, only plain local names and IP addresses.
 - wam itself is not verified by anything: check a downloaded binary yourself.
 - Untested: the interactive prompt, the "marked for signing" check on a subkey (`gpg` will not sign with a subkey that is not),
-  the rollback of a half-finished folder swap, the real HTTPS-only setting of the key fetch, and any real download from
-  GitHub's Release assets (including the redirect to GitHub's storage host).
+  the rollback of a half-finished folder swap, the real HTTPS-only setting of the key and archive fetches, and a real
+  download of an archive from the publisher's site over TLS (the fetches are tested against servers on this machine).
 
 ## Development
 

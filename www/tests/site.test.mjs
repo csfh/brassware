@@ -121,3 +121,10 @@ test('with a signed release, that addon (and only that one) gets its install com
   assert.ok(!install.includes('csfh/brassware:beta') && !front.includes('csfh/brassware:beta'), 'the unreleased one has none');
   assert.ok(front.includes('Beta') && front.includes('not released yet'));
 });
+
+test('the install page says no token is needed and where the archives come from, and no longer calls the repository private', () => {
+  const html = page('install', 'index.html');
+  assert.ok(!/currently private/i.test(html) && !html.includes('GITHUB_TOKEN'), 'no talk of a private repository or a token');
+  assert.ok(html.includes('needs no token'), 'it says no token is needed');
+  assert.ok(html.includes('downloads the archive from this site'), 'and that the archive comes from this site');
+});
