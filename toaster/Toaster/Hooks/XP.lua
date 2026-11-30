@@ -15,7 +15,7 @@ local MAX_ETA_MINUTES = 600  -- a pace slower than this says nothing useful
 local ICONS, COLORS = ns.Style.ICONS, ns.Style.COLORS
 local function xpColor(rested) return (rested and rested > 0) and COLORS.rested or COLORS.xp end
 
-local function showGain(total, last, current, maximum, level, rested, onGone)
+local function showXPGain(total, last, current, maximum, level, rested, onGone)
     if not ns.option("xpGain") then return end
     local remaining = maximum - current
     local more = last > 0 and math.ceil(remaining / last) or nil
@@ -112,7 +112,7 @@ ToastMix.RegisterHook("xp", function()
                     xp.total = xp.total + gained
                     local rested = GetXPExhaustion and ns.readable(GetXPExhaustion()) or nil
                     local level = UnitLevel("player") or 0
-                    showGain(xp.total, gained, current, maximum, level, rested, forgetXP)
+                    showXPGain(xp.total, gained, current, maximum, level, rested, forgetXP)
                     if maximum - current > 0 and maximum - current <= gained and xp.almostAt ~= level then
                         xp.almostAt = level
                         showAlmost(maximum - current, level)
@@ -144,7 +144,7 @@ end, {
     label = "Experience and honor",
     description = "XP and honor gained, per gain and as a one-minute summary.",
     preview = function()
-        showGain(120, 60, 1800, 3000, 11, 0)
+        showXPGain(120, 60, 1800, 3000, 11, 0)
         showXP(1900, 14, 1800, 3000, 11, 0)
     end,
 })
