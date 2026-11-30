@@ -76,19 +76,21 @@ export function readReleases(root: string = downloadsRoot): WamRelease[] {
 }
 
 /**
- * Every published file of every complete version (archives, SHA256SUMS, its signature, BUILD-INFO) with its SHA-256, as
- * downloads/index.json. The deploy script reads the live copy of it and refuses a deploy that would drop or change any file
- * listed there: a deploy replaces the whole site, and a published version is never rewritten.
+ * Every file served under downloads/ (wam's releases, the addons' archives: whatever is committed there) with its SHA-256,
+ * as downloads/index.json. The deploy script reads the live copy of it and refuses a deploy that would drop or change any
+ * file listed there: a deploy replaces the whole site, and a published file is never rewritten. It lists what is served,
+ * not what the pages offer, so a half-published version is protected too.
  */
-export function manifest(root: string = downloadsRoot): Record<string, string> {
+export function manifest(root: string = path.join(publicDir, 'downloads')): Record<string, string> {
   const files: Record<string, string> = {};
-  for (const release of readReleases(root)) {
-    const dir = path.join(root, release.version);
-    for (const name of fs.readdirSync(dir).sort()) {
-      const file = path.join(dir, name);
-      if (!fs.statSync(file).isFile()) continue;
-      files[`downloads/wam/${release.version}/${name}`] = createHash('sha256').update(fs.readFileSync(file)).digest('hex');
+  const walk = (dir: string, prefix: string) => {
+    if (!fs.existsSync(dir)) return;
+    for (const entry of fs.readdirSync(dir, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name))) {
+      const name = `${prefix}/${entry.name}`;
+      if (entry.isDirectory()) walk(path.join(dir, entry.name), name);
+      else if (entry.isFile()) files[name] = createHash('sha256').update(fs.readFileSync(path.join(dir, entry.name))).digest('hex');
     }
-  }
+  };
+  walk(root, 'downloads');
   return files;
 }

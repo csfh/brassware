@@ -77,17 +77,31 @@ test('folders that are not versions, and a missing downloads folder, are ignored
   assert.deepEqual(readReleases(path.join(pub, 'nothing-here')), []);
 });
 
-test('the manifest lists every file of every complete version with its real hash', () => {
+test('the manifest lists every file served under downloads/, wam releases and addon archives alike, with its real hash', () => {
   const pub = site({ '0.1.0': { files: ['x86_64-linux.tar.gz'] }, '0.2.0': { signed: false, files: ['x86_64-linux.tar.gz'] } });
-  const root = path.join(pub, 'downloads', 'wam');
-  const files = manifest(root);
+  const addon = path.join(pub, 'downloads', 'addons', 'toaster', '0.4.0');
+  fs.mkdirSync(addon, { recursive: true });
+  fs.writeFileSync(path.join(addon, 'toaster-0.4.0.zip'), 'an addon archive');
+  const files = manifest(path.join(pub, 'downloads'));
   assert.deepEqual(Object.keys(files).sort(), [
+    'downloads/addons/toaster/0.4.0/toaster-0.4.0.zip',
     'downloads/wam/0.1.0/BUILD-INFO.txt',
     'downloads/wam/0.1.0/SHA256SUMS',
     'downloads/wam/0.1.0/SHA256SUMS.asc',
     'downloads/wam/0.1.0/wam-0.1.0-x86_64-linux.tar.gz',
+    // not offered on the page, but served, so a deploy must not drop it
+    'downloads/wam/0.2.0/BUILD-INFO.txt',
+    'downloads/wam/0.2.0/SHA256SUMS',
+    'downloads/wam/0.2.0/wam-0.2.0-x86_64-linux.tar.gz',
   ]);
   assert.equal(files['downloads/wam/0.1.0/wam-0.1.0-x86_64-linux.tar.gz'], sha('binary 0.1.0 x86_64-linux.tar.gz'));
+  assert.equal(files['downloads/addons/toaster/0.4.0/toaster-0.4.0.zip'], sha('an addon archive'));
+});
+
+test('an empty or missing downloads folder gives an empty manifest', () => {
+  const pub = site({});
+  assert.deepEqual(manifest(path.join(pub, 'downloads')), {});
+  assert.deepEqual(manifest(path.join(pub, 'nothing-here')), {});
 });
 
 test('the built download page offers the newest version with working links and the real checksums', () => {
