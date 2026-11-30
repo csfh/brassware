@@ -1,11 +1,2 @@
 __pycache__/
-/.worktrees/
-/halo/tools/preview.png
-/dist/
-/.cloudflare/
-/.grok/
-/www/node_modules/
-/www/dist/
-/www/.astro/
-/build/
 /.claude/
