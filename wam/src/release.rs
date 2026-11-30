@@ -74,6 +74,18 @@ pub enum ReleaseError {
     WrongName { expected: String, found: String },
     #[error("this release has expired")]
     Expired,
+    #[error("the previous release is for {found}, not {expected}")]
+    PreviousIsAnother { expected: String, found: String },
+    #[error(
+        "{name} {version} is already released (the previous secwrap.toml says so): bump the version"
+    )]
+    AlreadyReleased { name: String, version: String },
+    #[error("{name} {version} is older than the released {previous}: wam never goes back")]
+    OlderThanReleased {
+        name: String,
+        version: String,
+        previous: String,
+    },
     #[error(transparent)]
     Signature(#[from] VerifyError),
 }
@@ -83,7 +95,8 @@ struct Header {
     format: u32,
 }
 
-fn is_name(text: &str) -> bool {
+/// A package name: what `name` may be here, and what a package may be called when it is asked for.
+pub fn is_name(text: &str) -> bool {
     !text.is_empty()
         && text.len() <= 64
         && text
@@ -154,6 +167,57 @@ impl ReleaseFile {
                 .map_err(|_| ReleaseError::BadExpires(expires.clone()))?;
         }
         Ok(release)
+    }
+
+    /// The text of a secwrap.toml that says this: the one writer of the format. What it writes is read back by
+    /// [`ReleaseFile::parse`], so a value the format refuses, or one that would not come back as it went in (a quote, a
+    /// line break), is an error here and never reaches a signature.
+    pub fn render(&self) -> Result<String, ReleaseError> {
+        let mut text = format!(
+            "format = {}\npublisher = \"{}\"\nrepo = \"{}\"\nname = \"{}\"\nversion = \"{}\"\n",
+            self.format, self.publisher, self.repo, self.name, self.version
+        );
+        if let Some(expires) = &self.expires {
+            text.push_str(&format!("expires = \"{expires}\"\n"));
+        }
+        text.push_str(&format!(
+            "\n[archive]\npath = \"{}\"\nsha256 = \"{}\"\n",
+            self.archive.path, self.archive.sha256
+        ));
+        if ReleaseFile::parse(text.as_bytes())? != *self {
+            return Err(ReleaseError::Malformed(
+                "a value does not survive being written (a quote or a line break in it?)".into(),
+            ));
+        }
+        Ok(text)
+    }
+
+    /// Whether `version` of `repo`'s package `name` may be released after this one, the release before it: the same
+    /// package, and strictly later (as versions: 1.2.3-rc.1 comes before 1.2.3). The publisher's side of the rule that
+    /// an installer never goes back.
+    pub fn allows_next(&self, repo: &str, name: &str, version: &str) -> Result<(), ReleaseError> {
+        let next = Version::parse(version).map_err(|_| ReleaseError::BadVersion(version.into()))?;
+        if !self.repo.eq_ignore_ascii_case(repo) || self.name != name {
+            return Err(ReleaseError::PreviousIsAnother {
+                expected: format!("{repo}:{name}"),
+                found: format!("{}:{}", self.repo, self.name),
+            });
+        }
+        let previous = self.semver();
+        if next == previous {
+            return Err(ReleaseError::AlreadyReleased {
+                name: name.into(),
+                version: version.into(),
+            });
+        }
+        if next < previous {
+            return Err(ReleaseError::OlderThanReleased {
+                name: name.into(),
+                version: version.into(),
+                previous: self.version.clone(),
+            });
+        }
+        Ok(())
     }
 
     /// The version, as a version: 0.10.0 is later than 0.9.0.

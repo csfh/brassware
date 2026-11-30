@@ -3,7 +3,9 @@
 #
 #   scripts/release.sh ADDON [--version X.Y.Z] [--publish [--yes]]
 #
-# ADDON is a package folder at the repository root (toaster, almanac, ...). Its version is the `## Version:` of its .toc.
+# ADDON is a package folder at the repository root (toaster, almanac, ...). Its version is the `## Version:` of its .toc
+# (every addon folder of the package must say the same one). Whether that version may follow the released one is wam's
+# call (`wam release next`): this script holds no version rules of its own.
 # The archive is hosted on the site (https://PUBLISHER/downloads/addons/ADDON/VERSION/ADDON-VERSION.zip), never on GitHub
 # Releases: it lives in the repository under www/public/downloads/, committed, and goes live with the site.
 #
@@ -75,9 +77,15 @@ for dir in "$addon"/*/; do
     [ -f "$dir$name.toc" ] && folders+=("$name")
 done
 [ "${#folders[@]}" -gt 0 ] || die "$addon/ holds no addon folder (a folder X with X/X.toc)"
+toc_version() { sed -n 's/^## Version:[[:space:]]*\([^[:space:]]*\)[[:space:]]*$/\1/p' "$1" | head -n 1; }
 toc="$addon/${folders[0]}/${folders[0]}.toc"
-version="$(sed -n 's/^## Version:[[:space:]]*\([^[:space:]]*\)[[:space:]]*$/\1/p' "$toc" | head -n 1)"
+version="$(toc_version "$toc")"
 [ -n "$version" ] || die "$toc has no '## Version:' line"
+for name in "${folders[@]:1}"; do
+    other="$addon/$name/$name.toc"
+    [ "$(toc_version "$other")" = "$version" ] ||
+        die "$other says version '$(toc_version "$other")', but $toc says $version: a package is released at one version"
+done
 [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]] || die "$toc: '$version' is not a version (x.y.z)"
 if [ -n "$asked_version" ] && [ "$asked_version" != "$version" ]; then
     die "--version $asked_version, but $toc says $version: change the .toc first"
@@ -89,6 +97,15 @@ zip_path="$site_dir/$zip_name"
 archive_path="downloads/addons/$addon/$version/$zip_name"
 deploy="${DEPLOY:-$root/scripts/deploy.sh}"
 
+# --- wam ---------------------------------------------------------------------------------------------------------------
+if [ ! -x "$wam" ]; then
+    echo "building wam..."
+    (cd wam && cargo build --release --locked --quiet)
+fi
+[ -x "$wam" ] || die "no wam binary at $wam"
+"$wam" release next --help >/dev/null 2>&1 ||
+    die "$wam has no 'release next' (an older build?): rebuild it with: cd wam && cargo build --release --locked"
+
 # --- preconditions: release what is committed, once, and only forward ----------------------------------------------------
 if ! git diff --quiet -- "$addon" || ! git diff --cached --quiet -- "$addon" ||
     [ -n "$(git ls-files --others --exclude-standard -- "$addon")" ]; then
@@ -97,14 +114,17 @@ if ! git diff --quiet -- "$addon" || ! git diff --cached --quiet -- "$addon" ||
     [ -z "$changed" ] || die "$addon/ has uncommitted changes (release what is committed):
 $changed"
 fi
-# what is released is what is committed: read the previous version from HEAD, not from the working tree (an earlier local
-# run of this script rewrites ADDON/secwrap.toml there)
-previous="$(git show "HEAD:$addon/secwrap.toml" 2>/dev/null | sed -n 's/^version = "\(.*\)"$/\1/p' | head -n 1 || true)"
-if [ -n "$previous" ]; then
-    [ "$previous" != "$version" ] || die "$addon $version is already released (secwrap.toml says so): bump the .toc version"
-    newest="$(printf '%s\n%s\n' "$previous" "$version" | sort -V | tail -n 1)"
-    [ "$newest" = "$version" ] || die "$addon $version is older than the released $previous: wam never goes back"
+# what is released is what is committed: the previous release is the secwrap.toml at HEAD, not the one in the working tree
+# (an earlier local run of this script rewrites ADDON/secwrap.toml there). wam reads it, strictly, and says whether this
+# version may follow it
+previous="$(mktemp)"
+if git show "HEAD:$addon/secwrap.toml" >"$previous" 2>/dev/null; then
+    if ! "$wam" release next "$previous" --repo "$repo" --name "$addon" --version "$version" >/dev/null; then
+        rm -f "$previous"
+        die "$addon $version cannot be released: see wam's message above"
+    fi
 fi
+rm -f "$previous"
 # a published archive is never rewritten: zip -X is not reproducible (file times come from the checkout), so a second zip of
 # the same version would be other bytes than the ones people may already have verified
 if [ -n "$(git ls-tree -r --name-only HEAD -- "$site_dir" 2>/dev/null)" ]; then
@@ -114,13 +134,6 @@ if [ "$publish" = 1 ]; then
     [ "$(git rev-parse --abbrev-ref HEAD)" = "main" ] || die "--publish releases from main (you are on $(git rev-parse --abbrev-ref HEAD))"
     [ -x "$deploy" ] || die "no deploy command at $deploy"
 fi
-
-# --- wam ---------------------------------------------------------------------------------------------------------------
-if [ ! -x "$wam" ]; then
-    echo "building wam..."
-    (cd wam && cargo build --release --locked --quiet)
-fi
-[ -x "$wam" ] || die "no wam binary at $wam"
 
 # --- the archive -------------------------------------------------------------------------------------------------------
 rm -rf "$site_dir"

@@ -171,6 +171,25 @@ expect "the committed bump is released" release demo
 expect "and a local run can be repeated after a publish (the rewritten secwrap.toml is not 'already released')" release demo
 base_state 1.1.0
 refuses "a version older than the released one is refused" "older than the released 1.2.3" demo
+base_state 1.2.3-rc.1
+refuses "a prerelease of the released version comes before it, as wam orders versions" "older than the released 1.2.3" demo
+expect "and a refused run leaves nothing behind" test -z "$(git -C "$work" status --porcelain)"
+base_state 1.3.1
+mkdir -p "$work/demo/DemoExtra"
+printf '## Title: Demo Extra\n## Version: 1.3.0\n' >"$work/demo/DemoExtra/DemoExtra.toc"
+git -C "$work" add demo/DemoExtra
+git -C "$work" commit -q -m "a second addon folder, left at another version"
+refuses "addon folders of one package at different versions are refused" "a package is released at one version" demo
+sed -i 's/^## Version: 1.3.0/## Version: 1.3.1/' "$work/demo/DemoExtra/DemoExtra.toc"
+git -C "$work" commit -q -am "the second folder brought to the same version"
+expect "addon folders of one package at the same version are released" release demo
+grep -q 'DemoExtra/DemoExtra.toc' <(unzip -Z1 "$work/$site/1.3.1/demo-1.3.1.zip") && ok || bad "the zip holds both folders"
+
+# a wam without `release next` is said to be too old, not mistaken for a refused version
+printf '#!/bin/sh\nexit 2\n' >"$T/old-wam"
+chmod +x "$T/old-wam"
+base_state 1.5.0
+out="$(WAM="$T/old-wam" release demo 2>&1)" && bad "an old wam is refused" || { printf '%s' "$out" | grep -q "has no 'release next'" && ok || bad "an old wam is named as the problem (got: $out)"; }
 
 # --- 7. refusals, each from a releasable starting point, each for its own reason ---------------------------------------------
 base_state 1.4.0

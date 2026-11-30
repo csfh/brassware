@@ -11,7 +11,7 @@ use std::path::PathBuf;
 use std::process::{Command, Stdio};
 
 use crate::publisher::{PublisherError, PublisherKeys, validate_domain};
-use crate::release::{ReleaseError, ReleaseFile, sha256_hex, verify_release};
+use crate::release::{Archive, FORMAT, ReleaseError, ReleaseFile, sha256_hex, verify_release};
 use crate::verify::TrustedKeys;
 
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
@@ -39,24 +39,24 @@ pub struct Release<'a> {
     pub expires: Option<&'a str>,
 }
 
-/// The text of secwrap.toml, checked by the same strict reader an installer uses.
+/// The text of secwrap.toml, written and checked by the format's own module ([`ReleaseFile::render`]).
 pub fn render(release: &Release) -> Result<String, SignError> {
-    let publisher =
-        validate_domain(release.publisher).map_err(|e| SignError::Invalid(e.to_string()))?;
-    let mut text = format!(
-        "format = 1\npublisher = \"{publisher}\"\nrepo = \"{}\"\nname = \"{}\"\nversion = \"{}\"\n",
-        release.repo, release.name, release.version
-    );
-    if let Some(expires) = release.expires {
-        text.push_str(&format!("expires = \"{expires}\"\n"));
+    let invalid = |e: &dyn std::fmt::Display| SignError::Invalid(e.to_string());
+    let publisher = validate_domain(release.publisher).map_err(|e| invalid(&e))?;
+    ReleaseFile {
+        format: FORMAT,
+        publisher,
+        repo: release.repo.to_string(),
+        name: release.name.to_string(),
+        version: release.version.to_string(),
+        expires: release.expires.map(str::to_string),
+        archive: Archive {
+            path: release.archive_path.to_string(),
+            sha256: sha256_hex(release.archive),
+        },
     }
-    text.push_str(&format!(
-        "\n[archive]\npath = \"{}\"\nsha256 = \"{}\"\n",
-        release.archive_path,
-        sha256_hex(release.archive)
-    ));
-    ReleaseFile::parse(text.as_bytes()).map_err(|e| SignError::Invalid(e.to_string()))?;
-    Ok(text)
+    .render()
+    .map_err(|e| invalid(&e))
 }
 
 /// What the publisher's gpg does.

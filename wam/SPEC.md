@@ -120,9 +120,11 @@ and the client program itself, which nothing verifies.
 1. `wam release export-key --key FPR` and serve the output at `https://PUBLISHER/.well-known/secwrap/key.asc`.
 2. Zip the package and put the zip on your site at a path of your choice, for example
    `downloads/addons/NAME/X.Y.Z/NAME-X.Y.Z.zip`. Never replace a file that is already published.
-3. `wam release sign ARCHIVE --repo OWNER/REPO --name NAME --version X.Y.Z --publisher PUBLISHER --path PATH --key FPR --out NAME`
+3. Optionally `wam release next PREVIOUS --repo OWNER/REPO --name NAME --version X.Y.Z`, with the last `secwrap.toml` as
+   PREVIOUS: it fails unless X.Y.Z is strictly later, since no installer will take an update that goes back.
+4. `wam release sign ARCHIVE --repo OWNER/REPO --name NAME --version X.Y.Z --publisher PUBLISHER --path PATH --key FPR --out NAME`
    writes and **self-checks** `secwrap.toml` and `secwrap.toml.asc`.
-4. Make the archive live, **then** commit both files together and push: a client finds the signed file first and the archive
+5. Make the archive live, **then** commit both files together and push: a client finds the signed file first and the archive
    second, so a signed file that is visible before its archive is a release that cannot be installed yet.
 
 Rotating the key: publish the new key at the URL; every user is asked once to approve the new fingerprint

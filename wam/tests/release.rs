@@ -358,3 +358,90 @@ fn the_archive_must_be_exactly_the_bytes_that_were_signed_for() {
         "an empty expectation matches nothing"
     );
 }
+
+#[test]
+fn what_is_written_is_what_is_read() {
+    let release = ReleaseFile::parse(good().0.as_bytes()).unwrap();
+    assert_eq!(
+        release.render().unwrap(),
+        good().0,
+        "the fixture, byte for byte"
+    );
+    let expiring = ReleaseFile {
+        expires: Some("2027-06-01T00:00:00Z".into()),
+        ..release.clone()
+    };
+    assert_eq!(
+        ReleaseFile::parse(expiring.render().unwrap().as_bytes()).unwrap(),
+        expiring
+    );
+}
+
+#[test]
+fn a_value_the_format_refuses_or_that_would_not_come_back_is_not_written() {
+    let release = ReleaseFile::parse(good().0.as_bytes()).unwrap();
+    let bad_name = ReleaseFile {
+        name: "My.Addon".into(),
+        ..release.clone()
+    };
+    assert_eq!(
+        bad_name.render(),
+        Err(ReleaseError::BadName("My.Addon".into()))
+    );
+    // a quote and a line break that would add a field, or smuggle another value in
+    for expires in [
+        "2027-06-01T00:00:00Z\"\nsurprise = \"x",
+        "\\u0032027-06-01T00:00:00Z",
+    ] {
+        let sneaky = ReleaseFile {
+            expires: Some(expires.into()),
+            ..release.clone()
+        };
+        assert!(sneaky.render().is_err(), "{expires:?}");
+    }
+    let escaped = ReleaseFile {
+        publisher: "example\\u002etest".into(),
+        ..release.clone()
+    };
+    assert!(
+        matches!(escaped.render(), Err(ReleaseError::Malformed(_))),
+        "an escape that reads back as another value"
+    );
+}
+
+#[test]
+fn the_next_release_is_the_same_package_and_strictly_later() {
+    let released = ReleaseFile::parse(good().0.as_bytes()).unwrap(); // toaster 0.2.0
+    let next = |version: &str| released.allows_next("csfh/brassware", "toaster", version);
+    assert_eq!(next("0.2.1"), Ok(()));
+    assert_eq!(next("0.10.0"), Ok(()), "as versions, not as text");
+    assert_eq!(next("0.3.0-rc.1"), Ok(()));
+    assert_eq!(
+        released.allows_next("CSFH/Brassware", "toaster", "1.0.0"),
+        Ok(())
+    );
+    assert!(matches!(
+        next("0.2.0"),
+        Err(ReleaseError::AlreadyReleased { .. })
+    ));
+    assert!(matches!(
+        next("0.1.9"),
+        Err(ReleaseError::OlderThanReleased { .. })
+    ));
+    assert!(
+        matches!(
+            next("0.2.0-rc.1"),
+            Err(ReleaseError::OlderThanReleased { .. })
+        ),
+        "a prerelease of what is released comes before it"
+    );
+    assert_eq!(next("0.3"), Err(ReleaseError::BadVersion("0.3".into())));
+    assert!(matches!(
+        released.allows_next("csfh/brassware", "halo", "1.0.0"),
+        Err(ReleaseError::PreviousIsAnother { .. })
+    ));
+    assert!(matches!(
+        released.allows_next("other/repo", "toaster", "1.0.0"),
+        Err(ReleaseError::PreviousIsAnother { .. })
+    ));
+}

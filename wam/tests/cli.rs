@@ -549,3 +549,71 @@ fn a_publisher_that_is_not_a_public_name_is_refused_before_anything_is_fetched()
     }
     assert!(!home.path().join("config/wam/wam.toml").exists());
 }
+
+#[test]
+fn release_next_says_whether_a_version_may_follow_the_released_one() {
+    let home = tempdir().unwrap();
+    let previous = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/secwrap-0.2.0.toml");
+    let next_from = |previous: &Path, version: &str| {
+        wam(
+            home.path(),
+            &[
+                "release",
+                "next",
+                previous.to_str().unwrap(),
+                "--repo",
+                "csfh/brassware",
+                "--name",
+                "toaster",
+                "--version",
+                version,
+            ],
+        )
+    };
+    let next = |version: &str| next_from(&previous, version);
+    let later = next("0.3.0");
+    assert!(later.status.success(), "{}", text(&later.stderr));
+    let same = next("0.2.0");
+    assert!(!same.status.success());
+    assert!(
+        text(&same.stderr).contains("already released"),
+        "{}",
+        text(&same.stderr)
+    );
+    let older = next("0.2.0-rc.1");
+    assert!(!older.status.success());
+    assert!(
+        text(&older.stderr).contains("older than the released 0.2.0"),
+        "{}",
+        text(&older.stderr)
+    );
+
+    // columns aligned with spaces, as SPEC.md shows them: read as the format, not matched by a pattern that expects one space
+    let aligned = home.path().join("aligned.toml");
+    let columns = fs::read_to_string(&previous)
+        .unwrap()
+        .replace("\nversion = ", "\nversion   = ")
+        .replace("\nname = ", "\nname      = ");
+    assert!(
+        columns.contains("version   = "),
+        "the fixture has the line to align"
+    );
+    fs::write(&aligned, columns).unwrap();
+    let again = next_from(&aligned, "0.2.0");
+    assert!(!again.status.success());
+    assert!(
+        text(&again.stderr).contains("already released"),
+        "{}",
+        text(&again.stderr)
+    );
+
+    // a previous file that is not the format is an error, never a check that silently passes
+    let unknown = home.path().join("unknown.toml");
+    fs::write(
+        &unknown,
+        fs::read_to_string(&previous).unwrap() + "surprise = 1\n",
+    )
+    .unwrap();
+    let unreadable = next_from(&unknown, "9.0.0");
+    assert!(!unreadable.status.success());
+}

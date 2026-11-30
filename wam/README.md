@@ -12,7 +12,7 @@ wam use csfh/brassware:toaster  # install the newest verified release and add it
 wam install               # make the AddOns folder match wam.toml, verifying every release
 wam ls | outdated | up | rm csfh/brassware:toaster | where csfh/brassware:toaster | verify csfh/brassware:toaster@0.2.0 | doctor
 wam publisher ls | trust DOMAIN | forget DOMAIN
-wam release sign | export-key | verify     # for publishers
+wam release sign | next | export-key | verify     # for publishers
 ```
 
 A package is `owner/repo:name`: the folder `name/` of a monorepo that holds its `secwrap.toml` (`csfh/brassware:toaster` is
@@ -31,6 +31,7 @@ with `secwrap.toml` at its root.
 | `wam detect`, `doctor` | Forever installs found; a health check. |
 | `wam config [ls \| get \| set \| path]` | Settings; `wam config set addons_dir PATH`. |
 | `wam release sign ARCHIVE --repo R --name N --version V --publisher DOMAIN --key FPR` | For publishers: write `secwrap.toml` and `secwrap.toml.asc` for an archive, signed through `gpg`. |
+| `wam release next PREVIOUS --repo R --name N --version V` | For publishers: whether version V may follow the release in PREVIOUS (the last `secwrap.toml`): the same package, and strictly later. |
 | `wam release export-key --key FPR` | Print your public key, to host at `https://DOMAIN/.well-known/secwrap/key.asc`. |
 | `wam release verify secwrap.toml [--archive FILE] [--key-file KEY]` | Check a release the way an installer would. |
 
@@ -124,7 +125,8 @@ scripts/release.sh toaster --publish    # then, after asking: commit, deploy the
 ```
 
 It signs with git's `user.signingkey` (or `WAM_KEY`) through your gpg, so gpg may ask for your passphrase. It releases only
-what is committed, only forward, only once, and only from `main`; it keeps the archive in the repository under
+what is committed, only forward, only once, and only from `main` (forward and once are `wam release next`'s call, against
+the `secwrap.toml` at `HEAD`, so the script and an installer order versions the same way); it keeps the archive in the repository under
 `www/public/downloads/addons/` (committed, so every deploy of the site carries it, and never rewritten), and it deploys the
 site before pushing the signed files. `scripts/test_release.sh` tests it in a scratch repository with a throwaway key and a
 stand-in for the deploy.

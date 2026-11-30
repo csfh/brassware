@@ -45,3 +45,14 @@ fn a_name_that_could_change_the_path_is_refused() {
         assert!(PackageId::parse(bad).is_err(), "{bad:?} should be refused");
     }
 }
+
+#[test]
+fn a_repository_whose_name_could_not_be_a_package_name_is_refused_when_it_is_the_package() {
+    // secwrap.toml's `name` allows no dot, so `someone/my.addon` on its own could never verify
+    assert!(PackageId::parse("someone/my.addon").is_err());
+    // in a subfolder the package has its own name, and the repository may be called anything GitHub allows
+    assert_eq!(
+        PackageId::parse("someone/my.addon:thing").unwrap().name,
+        "thing"
+    );
+}

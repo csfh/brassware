@@ -62,12 +62,7 @@ impl PackageId {
         let repo = RepoName::parse(repo_text).map_err(|_| bad())?;
         match name {
             Some(name) => {
-                let valid = !name.is_empty()
-                    && name.len() <= 64
-                    && name.bytes().all(|b| {
-                        b.is_ascii_lowercase() || b.is_ascii_digit() || matches!(b, b'_' | b'-')
-                    });
-                if !valid {
+                if !crate::release::is_name(&name) {
                     return Err(bad());
                 }
                 Ok(PackageId {
@@ -77,7 +72,11 @@ impl PackageId {
                 })
             }
             None => {
+                // a repository whose name could not be a package's `name` can never verify: say so now
                 let name = repo.repo.to_ascii_lowercase();
+                if !crate::release::is_name(&name) {
+                    return Err(bad());
+                }
                 Ok(PackageId {
                     repo,
                     in_subfolder: false,

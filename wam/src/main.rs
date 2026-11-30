@@ -116,6 +116,20 @@ enum ReleaseAction {
         #[arg(long)]
         skip_hosted_check: bool,
     },
+    /// Check that a version may be released after the last one: the same package, and strictly later
+    Next {
+        /// The secwrap.toml of the release before this one
+        previous: PathBuf,
+        /// The GitHub repository, owner/repo
+        #[arg(long)]
+        repo: String,
+        /// The package name
+        #[arg(long)]
+        name: String,
+        /// The version about to be released
+        #[arg(long)]
+        version: String,
+    },
     /// Print your public key, to host at https://<publisher>/.well-known/secwrap/key.asc
     ExportKey {
         #[arg(long)]
@@ -397,6 +411,20 @@ fn run_release(action: ReleaseAction) -> Result<(), Failure> {
                     "<name>/secwrap.toml and <name>/secwrap.toml.asc"
                 }
             );
+            Ok(())
+        }
+        ReleaseAction::Next {
+            previous,
+            repo,
+            name,
+            version,
+        } => {
+            let bytes =
+                std::fs::read(&previous).map_err(|e| format!("{}: {e}", previous.display()))?;
+            let released =
+                ReleaseFile::parse(&bytes).map_err(|e| format!("{}: {e}", previous.display()))?;
+            released.allows_next(&repo, &name, &version)?;
+            println!("{name} {version} follows the released {}", released.version);
             Ok(())
         }
         ReleaseAction::ExportKey { key } => {
