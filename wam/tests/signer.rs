@@ -10,12 +10,11 @@ use wam::signer::{Gpg, GpgBinary, HostedKey, Release, SignError, check_hosted_ke
 fn toaster_release<'a>() -> Release<'a> {
     Release {
         archive: fixture_bytes!("Toaster-0.2.0.zip"),
-        archive_file: "Toaster-0.2.0.zip",
+        archive_path: "downloads/addons/toaster/0.2.0/Toaster-0.2.0.zip",
         repo: "csfh/brassware",
         name: "toaster",
         version: "0.2.0",
         publisher: "example.test",
-        tag: None,
         expires: None,
     }
 }
@@ -53,22 +52,22 @@ fn the_text_is_exactly_what_the_fixtures_have() {
 }
 
 #[test]
-fn the_tag_defaults_to_name_and_version_and_can_be_given_and_an_expiry_can_be_added() {
+fn the_archive_path_is_signed_as_given_and_an_expiry_can_be_added() {
     let text = render(&Release {
-        tag: Some("release-2026-11"),
+        archive_path: "files/toaster.zip",
         expires: Some("2027-06-01T00:00:00Z"),
         ..toaster_release()
     })
     .unwrap();
     assert!(
-        text.contains("tag = \"release-2026-11\"")
+        text.contains("path = \"files/toaster.zip\"")
             && text.contains("expires = \"2027-06-01T00:00:00Z\""),
         "{text}"
     );
+    let plain = render(&toaster_release()).unwrap();
     assert!(
-        render(&toaster_release())
-            .unwrap()
-            .contains("tag = \"toaster-v0.2.0\"")
+        !plain.contains("tag =") && !plain.contains("file ="),
+        "the format has no Release fields: {plain}"
     );
 }
 
@@ -111,23 +110,23 @@ fn a_release_an_installer_would_refuse_is_not_made() {
             },
         ),
         (
-            "file",
+            "path",
             Release {
-                archive_file: "../x.zip",
+                archive_path: "../x.zip",
                 ..toaster_release()
             },
         ),
         (
-            "file",
+            "path",
             Release {
-                archive_file: "x.tar.gz",
+                archive_path: "x.tar.gz",
                 ..toaster_release()
             },
         ),
         (
-            "tag",
+            "path",
             Release {
-                tag: Some("a/b"),
+                archive_path: "https://evil.test/x.zip",
                 ..toaster_release()
             },
         ),
@@ -413,13 +412,13 @@ mod with_real_gpg {
                 "toaster/secwrap.toml.asc",
                 Some("s1"),
                 signed.signature.as_bytes(),
-            )
-            .asset(
-                "toaster-v0.2.0",
-                "Toaster-0.2.0.zip",
-                fixture_bytes!("Toaster-0.1.0.zip"),
             );
         let mut env = Env::with(swapped);
+        env.archives = env.archives.with(
+            "example.test",
+            "downloads/addons/toaster/0.2.0/Toaster-0.2.0.zip",
+            fixture_bytes!("Toaster-0.1.0.zip"),
+        );
         env.publishers =
             FakePublishers::serving("example.test", &home.binary().export_public(&fp).unwrap());
         env.now = now();

@@ -20,6 +20,8 @@ pub enum PublisherError {
     BadDomain(String),
     #[error("could not fetch the publisher key from {domain}: {reason}")]
     Fetch { domain: String, reason: String },
+    #[error("could not download the archive from {domain}: {reason}")]
+    Archive { domain: String, reason: String },
     #[error("the key file of {domain} is not usable: {reason}")]
     BadKey { domain: String, reason: String },
     #[error(
@@ -91,6 +93,17 @@ pub fn key_url(domain: &str) -> String {
 /// Fetches the armored key file a publisher serves.
 pub trait PublisherKeys {
     fn key(&self, domain: &str) -> Result<String, PublisherError>;
+}
+
+/// Where a package's archive is: the publisher's own site, at the path its signed secwrap.toml names.
+pub fn archive_url(domain: &str, path: &str) -> String {
+    format!("https://{domain}/{path}")
+}
+
+/// Downloads an archive from the publisher's own site (`https://<domain>/<path>`). What it returns is not trusted: the
+/// caller checks it against the signed SHA-256 before anything is unpacked.
+pub trait PublisherArchives {
+    fn archive(&self, domain: &str, path: &str) -> Result<Vec<u8>, PublisherError>;
 }
 
 /// What the user is asked, with everything that helps them decide.

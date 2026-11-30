@@ -146,7 +146,4 @@ pub trait Github {
         path: &str,
         limit: usize,
     ) -> Result<Vec<String>, GithubError>;
-    /// A file attached to the GitHub Release made for `tag`.
-    fn release_asset(&self, repo: &RepoName, tag: &str, file: &str)
-    -> Result<Vec<u8>, GithubError>;
 }

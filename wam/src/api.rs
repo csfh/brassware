@@ -1,7 +1,8 @@
 //! GitHub's REST API over HTTPS: the real implementation of [`Github`].
 //!
 //! Only api.github.com is ever contacted, and the token (GITHUB_TOKEN or GH_TOKEN, needed for a private repository) is
-//! sent only there: `reqwest` drops it on the redirect of a zipball to codeload.github.com.
+//! sent only there. GitHub holds `secwrap.toml` and the repository's history; the archives are not on GitHub but on the
+//! publisher's own site, fetched by [`HttpPublisher`] with a client that has no token.
 
 use std::io::Read;
 use std::time::Duration;
@@ -13,7 +14,6 @@ use serde::Deserialize;
 use crate::github::{Github, GithubError, RepoName};
 
 const API: &str = "https://api.github.com";
-const MAX_ZIP_BYTES: u64 = 256 * 1024 * 1024;
 
 pub struct HttpGithub {
     client: Client,
@@ -104,46 +104,9 @@ impl HttpGithub {
     }
 }
 
-/// A file attached to a GitHub Release.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Asset {
-    pub id: u64,
-    pub name: String,
-    pub size: u64,
-}
-
-#[derive(Deserialize)]
-struct ReleaseJson {
-    assets: Vec<AssetJson>,
-}
-
-#[derive(Deserialize)]
-struct AssetJson {
-    id: u64,
-    name: String,
-    size: u64,
-    state: Option<String>,
-}
-
 #[derive(Deserialize)]
 struct CommitJson {
     sha: String,
-}
-
-/// `releases/tags/{tag}`: the assets that are fully uploaded.
-pub fn parse_release_assets(json: &str) -> Result<Vec<Asset>, GithubError> {
-    let release: ReleaseJson =
-        serde_json::from_str(json).map_err(|e| unexpected("a release", e))?;
-    Ok(release
-        .assets
-        .into_iter()
-        .filter(|a| a.state.as_deref().is_none_or(|s| s == "uploaded"))
-        .map(|a| Asset {
-            id: a.id,
-            name: a.name,
-            size: a.size,
-        })
-        .collect())
 }
 
 /// `commits?path=...`: commit ids, newest first.
@@ -180,15 +143,6 @@ fn is_object_id(text: &str) -> bool {
 }
 
 /// A tag or file name as it appears in a URL.
-fn is_url_label(text: &str) -> bool {
-    !text.is_empty()
-        && text.len() <= 128
-        && !text.starts_with(['-', '.'])
-        && text
-            .bytes()
-            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'_' | b'-'))
-}
-
 fn read_capped(response: Response, what: &str, cap: u64) -> Result<Vec<u8>, GithubError> {
     let too_big = || {
         unexpected(
@@ -260,69 +214,42 @@ impl Github for HttpGithub {
         );
         parse_commit_shas(&self.json("a file's history", &url)?)
     }
-
-    fn release_asset(
-        &self,
-        repo: &RepoName,
-        tag: &str,
-        file: &str,
-    ) -> Result<Vec<u8>, GithubError> {
-        if !is_url_label(tag) || !is_url_label(file) {
-            return Err(unexpected(
-                "a release file",
-                format!("{tag:?} / {file:?} are not plain names"),
-            ));
-        }
-        let base = &self.base;
-        let release_url = format!(
-            "{base}/repos/{}/{}/releases/tags/{tag}",
-            repo.owner, repo.repo
-        );
-        let assets = parse_release_assets(&self.json("a release", &release_url)?)?;
-        let asset = assets.iter().find(|a| a.name == file).ok_or_else(|| {
-            unexpected(
-                "a release",
-                format!("the release {tag} has no file named {file}"),
-            )
-        })?;
-        if asset.size > MAX_ZIP_BYTES {
-            return Err(unexpected(
-                "a release file",
-                "it is larger than wam will download",
-            ));
-        }
-        let url = format!(
-            "{base}/repos/{}/{}/releases/assets/{}",
-            repo.owner, repo.repo, asset.id
-        );
-        let response = self.get("a release file", &url, "application/octet-stream")?;
-        read_capped(response, "a release file", MAX_ZIP_BYTES)
-    }
 }
 
-/// Fetches publishers' key files. A client of its own, never `HttpGithub`'s: the domain comes from a file that is not
-/// verified yet, so no credential may ever travel to it, nothing is followed to another place, and the answer is small.
-pub struct HttpPublisherKeys {
+/// Fetches what a publisher serves: their key file and their archives. A client of its own, never `HttpGithub`'s: the
+/// domain comes from a file that is not verified yet, so no credential may ever travel to it, nothing is followed to
+/// another place, and what it sends back is read only up to a cap.
+pub struct HttpPublisher {
     client: Client,
     /// Tests point it at a local server; in use it is the publisher's HTTPS address.
     base: Option<String>,
+    max_archive_bytes: u64,
 }
 
 const MAX_KEY_BYTES: u64 = 64 * 1024;
+/// The most an archive may be. Addons are a few megabytes; this is only to stop a runaway download.
+const MAX_ARCHIVE_BYTES: u64 = 128 * 1024 * 1024;
+/// For tests: a cap small enough to exceed in a test.
+const TEST_MAX_ARCHIVE_BYTES: u64 = 1024 * 1024;
 
-impl HttpPublisherKeys {
+impl HttpPublisher {
     pub fn new() -> Result<Self, crate::publisher::PublisherError> {
-        Self::build(None, true)
+        Self::build(None, true, MAX_ARCHIVE_BYTES)
     }
 
-    /// For tests: every domain is served from `base` (plain HTTP allowed).
+    /// For tests: every domain is served from `base` (plain HTTP allowed), and archives may be 1 MiB at most.
     pub fn for_test(base: &str) -> Result<Self, crate::publisher::PublisherError> {
-        Self::build(Some(base.trim_end_matches('/').to_string()), false)
+        Self::build(
+            Some(base.trim_end_matches('/').to_string()),
+            false,
+            TEST_MAX_ARCHIVE_BYTES,
+        )
     }
 
     fn build(
         base: Option<String>,
         https_only: bool,
+        max_archive_bytes: u64,
     ) -> Result<Self, crate::publisher::PublisherError> {
         let _ = rustls::crypto::ring::default_provider().install_default();
         let client = Client::builder()
@@ -335,14 +262,65 @@ impl HttpPublisherKeys {
                 domain: String::new(),
                 reason: e.to_string(),
             })?;
-        Ok(HttpPublisherKeys { client, base })
+        Ok(HttpPublisher {
+            client,
+            base,
+            max_archive_bytes,
+        })
+    }
+
+    /// One GET, no credentials, no redirects, at most `cap` bytes. `fail` makes the error of the caller's kind.
+    fn get_capped(
+        &self,
+        url: &str,
+        cap: u64,
+        timeout: Duration,
+        what: &str,
+        fail: &dyn Fn(String) -> crate::publisher::PublisherError,
+    ) -> Result<Vec<u8>, crate::publisher::PublisherError> {
+        let response = self
+            .client
+            .get(url)
+            .timeout(timeout)
+            .header(USER_AGENT, concat!("wam/", env!("CARGO_PKG_VERSION")))
+            .send()
+            .map_err(|e| fail(e.to_string()))?;
+        let status = response.status();
+        if status.is_redirection() {
+            return Err(fail(format!(
+                "it redirects, and wam does not follow redirects for {what}"
+            )));
+        }
+        if !status.is_success() {
+            return Err(fail(format!("HTTP {}", status.as_u16())));
+        }
+        if response.content_length().is_some_and(|n| n > cap) {
+            return Err(fail(format!("{what} is larger than {}", describe(cap))));
+        }
+        let mut bytes = Vec::new();
+        response
+            .take(cap + 1)
+            .read_to_end(&mut bytes)
+            .map_err(|e| fail(e.to_string()))?;
+        if bytes.len() as u64 > cap {
+            return Err(fail(format!("{what} is larger than {}", describe(cap))));
+        }
+        Ok(bytes)
     }
 }
 
-impl crate::publisher::PublisherKeys for HttpPublisherKeys {
+fn describe(bytes: u64) -> String {
+    if bytes >= 1024 * 1024 {
+        format!("{} MB", bytes / (1024 * 1024))
+    } else {
+        format!("{} KB", bytes / 1024)
+    }
+}
+
+impl crate::publisher::PublisherKeys for HttpPublisher {
     fn key(&self, domain: &str) -> Result<String, crate::publisher::PublisherError> {
         use crate::publisher::{KEY_PATH, PublisherError, key_url};
-        let fetch = |reason: String| PublisherError::Fetch {
+        let fail = |reason: String| PublisherError::Fetch {
             domain: domain.to_string(),
             reason,
         };
@@ -350,32 +328,42 @@ impl crate::publisher::PublisherKeys for HttpPublisherKeys {
             Some(base) => format!("{base}{KEY_PATH}"),
             None => key_url(domain),
         };
-        let response = self
-            .client
-            .get(&url)
-            .header(USER_AGENT, concat!("wam/", env!("CARGO_PKG_VERSION")))
-            .send()
-            .map_err(|e| fetch(e.to_string()))?;
-        let status = response.status();
-        if status.is_redirection() {
-            return Err(fetch(
-                "it redirects, and wam does not follow redirects for a key".into(),
-            ));
+        let bytes = self.get_capped(
+            &url,
+            MAX_KEY_BYTES,
+            Duration::from_secs(20),
+            "the key file",
+            &fail,
+        )?;
+        String::from_utf8(bytes).map_err(|_| fail("the key file is not text".into()))
+    }
+}
+
+impl crate::publisher::PublisherArchives for HttpPublisher {
+    fn archive(
+        &self,
+        domain: &str,
+        path: &str,
+    ) -> Result<Vec<u8>, crate::publisher::PublisherError> {
+        use crate::publisher::{PublisherError, archive_url, validate_domain};
+        let fail = |reason: String| PublisherError::Archive {
+            domain: domain.to_string(),
+            reason,
+        };
+        let domain = validate_domain(domain)?;
+        if !crate::release::is_archive_path(path) {
+            return Err(fail(format!("{path:?} is not a plain archive path")));
         }
-        if !status.is_success() {
-            return Err(fetch(format!("HTTP {}", status.as_u16())));
-        }
-        if response.content_length().is_some_and(|n| n > MAX_KEY_BYTES) {
-            return Err(fetch("the key file is larger than 64 KB".into()));
-        }
-        let mut bytes = Vec::new();
-        response
-            .take(MAX_KEY_BYTES + 1)
-            .read_to_end(&mut bytes)
-            .map_err(|e| fetch(e.to_string()))?;
-        if bytes.len() as u64 > MAX_KEY_BYTES {
-            return Err(fetch("the key file is larger than 64 KB".into()));
-        }
-        String::from_utf8(bytes).map_err(|_| fetch("the key file is not text".into()))
+        let url = match &self.base {
+            Some(base) => format!("{base}/{path}"),
+            None => archive_url(&domain, path),
+        };
+        self.get_capped(
+            &url,
+            self.max_archive_bytes,
+            Duration::from_secs(300),
+            "the archive",
+            &fail,
+        )
     }
 }

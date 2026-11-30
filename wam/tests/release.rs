@@ -40,8 +40,10 @@ fn a_release_file_is_read_with_all_its_fields() {
         ("csfh/brassware", "toaster")
     );
     assert_eq!(release.version, "0.2.0");
-    assert_eq!(release.archive.tag, "toaster-v0.2.0");
-    assert_eq!(release.archive.file, "Toaster-0.2.0.zip");
+    assert_eq!(
+        release.archive.path,
+        "downloads/addons/toaster/0.2.0/Toaster-0.2.0.zip"
+    );
     assert_eq!(release.archive.sha256.len(), 64);
 }
 
@@ -123,19 +125,54 @@ fn field_values_that_could_do_harm_are_refused() {
         let r = ReleaseFile::parse(good().0.replace(&hash, h).as_bytes());
         assert!(matches!(r, Err(ReleaseError::BadHash(_))), "{h}");
     }
-    for f in [
-        "../x.zip", "a/b.zip", "a\\b.zip", "x.exe", "", ".zip", "x y.zip",
+    let path_line = "path = \"downloads/addons/toaster/0.2.0/Toaster-0.2.0.zip\"";
+    for path in [
+        "",
+        "/abs/x.zip",
+        "a//b.zip",
+        "a/./b.zip",
+        "a/../b.zip",
+        "../x.zip",
+        "a/b/",
+        "a/b.exe",
+        "a/b.zip.exe",
+        "a/.zip",
+        "a/b%2e.zip",
+        "a\\b.zip",
+        "a/b c.zip",
+        "a@evil.test/b.zip",
+        "a/b?x=1.zip",
+        "a/b#x.zip",
+        "a:80/b.zip",
+        "https://evil.test/x.zip",
+        "//evil.test/x.zip",
+        ".hidden/x.zip",
+        "-x/y.zip",
     ] {
-        let r = ReleaseFile::parse(
-            with("file = \"Toaster-0.2.0.zip\"", &format!("file = \"{f}\"")).as_bytes(),
+        let r = ReleaseFile::parse(with(path_line, &format!("path = \"{path}\"")).as_bytes());
+        assert!(
+            matches!(r, Err(ReleaseError::BadArchivePath(_))),
+            "{path:?}: {r:?}"
         );
-        assert!(matches!(r, Err(ReleaseError::BadArchiveFile(_))), "{f:?}");
     }
-    for t in ["", "a b", "a/../b", "-x"] {
-        let r = ReleaseFile::parse(
-            with("tag = \"toaster-v0.2.0\"", &format!("tag = \"{t}\"")).as_bytes(),
-        );
-        assert!(matches!(r, Err(ReleaseError::BadTag(_))), "{t:?}");
+    // every part is fine, the whole is too long
+    let too_long = format!("{}x.zip", "a/".repeat(200));
+    assert!(matches!(
+        ReleaseFile::parse(with(path_line, &format!("path = \"{too_long}\"")).as_bytes()),
+        Err(ReleaseError::BadArchivePath(_))
+    ));
+    for path in [
+        "x.zip",
+        "downloads/addons/toaster/0.2.0/toaster-0.2.0.zip",
+        "a/b-c_d.e/F-1.0.zip",
+    ] {
+        let r = ReleaseFile::parse(with(path_line, &format!("path = \"{path}\"")).as_bytes());
+        assert!(r.is_ok(), "{path:?}: {r:?}");
+    }
+    // the old fields are gone: a file that still names a Release is not a release file of this wam
+    for old in ["tag = \"toaster-v0.2.0\"", "file = \"Toaster-0.2.0.zip\""] {
+        let r = ReleaseFile::parse(with(path_line, &format!("{path_line}\n{old}")).as_bytes());
+        assert!(matches!(r, Err(ReleaseError::Malformed(_))), "{old}: {r:?}");
     }
     let text = with(
         "version = \"0.2.0\"\n",

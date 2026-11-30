@@ -369,6 +369,8 @@ mod publishing {
             "0.2.0",
             "--publisher",
             "example.test",
+            "--path",
+            "downloads/addons/toaster/0.2.0/Toaster-0.2.0.zip",
             "--key",
             fp,
             "--out",
@@ -393,12 +395,16 @@ mod publishing {
             text(&signed.stdout)
         );
         assert!(
-            text(&signed.stdout).contains("toaster-v0.2.0"),
-            "the next step names the Release tag"
+            text(&signed.stdout)
+                .contains("https://example.test/downloads/addons/toaster/0.2.0/Toaster-0.2.0.zip")
+                && !text(&signed.stdout).contains("GitHub Release"),
+            "the next step says where the archive goes: {}",
+            text(&signed.stdout)
         );
         let toml = fs::read_to_string(out.join("secwrap.toml")).unwrap();
         assert!(
-            toml.contains("version = \"0.2.0\"") && toml.contains("file = \"Toaster-0.2.0.zip\""),
+            toml.contains("version = \"0.2.0\"")
+                && toml.contains("path = \"downloads/addons/toaster/0.2.0/Toaster-0.2.0.zip\""),
             "{toml}"
         );
         assert!(

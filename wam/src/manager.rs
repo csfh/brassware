@@ -20,7 +20,7 @@ use semver::Version;
 
 use crate::github::{Github, GithubError, PackageId};
 use crate::install::{self, InstallError, ReleaseInfo};
-use crate::publisher::{Approver, PublisherError, PublisherKeys, establish};
+use crate::publisher::{Approver, PublisherArchives, PublisherError, PublisherKeys, establish};
 use crate::release::{
     ReleaseError, ReleaseFile, peek_publisher, sha256_hex, sha256_matches, verify_release,
 };
@@ -128,6 +128,7 @@ impl PublisherKeys for KeyCache<'_> {
 pub struct Manager<'a, G: Github> {
     pub github: &'a G,
     publishers: KeyCache<'a>,
+    archives: &'a dyn PublisherArchives,
     pub approver: &'a dyn Approver,
     pub addons_dir: &'a Path,
     /// Publisher domain -> fingerprint, from wam.toml.
@@ -139,10 +140,17 @@ pub struct Manager<'a, G: Github> {
     approved_this_run: RefCell<BTreeMap<String, String>>,
 }
 
+/// Where a manager reads from: GitHub (a package's signed file and its history), and the publisher's own site (their key,
+/// their archives). Kept apart so that no GitHub credential can ever reach a publisher.
+pub struct Sources<'a, G: Github> {
+    pub github: &'a G,
+    pub keys: &'a dyn PublisherKeys,
+    pub archives: &'a dyn PublisherArchives,
+}
+
 impl<'a, G: Github> Manager<'a, G> {
     pub fn new(
-        github: &'a G,
-        publishers: &'a dyn PublisherKeys,
+        sources: Sources<'a, G>,
         approver: &'a dyn Approver,
         addons_dir: &'a Path,
         pins: &'a BTreeMap<String, String>,
@@ -150,11 +158,12 @@ impl<'a, G: Github> Manager<'a, G> {
         now: i64,
     ) -> Self {
         Manager {
-            github,
+            github: sources.github,
             publishers: KeyCache {
-                source: publishers,
+                source: sources.keys,
                 fetched: RefCell::new(HashMap::new()),
             },
+            archives: sources.archives,
             approver,
             addons_dir,
             pins,
@@ -335,11 +344,10 @@ impl<'a, G: Github> Manager<'a, G> {
         state: &mut State,
     ) -> Result<Vec<String>, ManagerError> {
         let release = &resolved.release;
-        let bytes = self.github.release_asset(
-            &resolved.package.repo,
-            &release.archive.tag,
-            &release.archive.file,
-        )?;
+        // from the publisher's own site, never from GitHub, and with no credential: the path is part of what was signed
+        let bytes = self
+            .archives
+            .archive(&resolved.publisher, &release.archive.path)?;
         if !sha256_matches(&bytes, &release.archive.sha256) {
             return Err(ManagerError::ArchiveMismatch {
                 package: resolved.package.key(),

@@ -5,7 +5,7 @@ mod common;
 
 use common::{Server, ok, serve_with};
 use wam::api::HttpGithub;
-use wam::github::{Github, GithubError, RepoName};
+use wam::github::{Github, RepoName};
 
 const SHA: &str = "0123456789abcdef0123456789abcdef01234567";
 
@@ -131,92 +131,6 @@ fn a_files_history_asks_for_the_path_and_the_limit() {
         ),
         "{request}"
     );
-}
-
-fn release_server(size_claimed: u64) -> Server {
-    serve_with(move |request| {
-        if request.contains("/releases/tags/toaster-v0.2.0") {
-            ok(format!(
-                r#"{{"assets":[{{"id":77,"name":"Toaster-0.2.0.zip","size":{size_claimed},"state":"uploaded"}}]}}"#
-            )
-            .as_bytes())
-        } else if request.contains("/releases/assets/77") {
-            ok(b"zip bytes")
-        } else {
-            b"HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n".to_vec()
-        }
-    })
-}
-
-#[test]
-fn a_release_file_is_found_by_name_and_downloaded_as_the_asset() {
-    let server = release_server(9);
-    let bytes = github(&server, Some("tok"))
-        .release_asset(&repo(), "toaster-v0.2.0", "Toaster-0.2.0.zip")
-        .unwrap();
-    assert_eq!(bytes, b"zip bytes");
-    let requests = seen(&server);
-    assert_eq!(requests.len(), 2);
-    assert!(
-        requests[0].starts_with("get /repos/csfh/brassware/releases/tags/toaster-v0.2.0 "),
-        "{}",
-        requests[0]
-    );
-    assert!(
-        requests[1].starts_with("get /repos/csfh/brassware/releases/assets/77 "),
-        "{}",
-        requests[1]
-    );
-    assert!(
-        requests[1].contains("accept: application/octet-stream"),
-        "{}",
-        requests[1]
-    );
-}
-
-#[test]
-fn a_file_the_release_does_not_have_is_an_error_and_nothing_is_downloaded() {
-    let server = release_server(9);
-    let error = github(&server, None)
-        .release_asset(&repo(), "toaster-v0.2.0", "Other.zip")
-        .unwrap_err();
-    assert!(
-        matches!(&error, GithubError::Unexpected { reason, .. } if reason.contains("no file named Other.zip")),
-        "{error:?}"
-    );
-    assert_eq!(seen(&server).len(), 1);
-}
-
-#[test]
-fn an_asset_that_claims_to_be_huge_is_not_downloaded() {
-    let server = release_server(300 * 1024 * 1024);
-    assert!(
-        github(&server, None)
-            .release_asset(&repo(), "toaster-v0.2.0", "Toaster-0.2.0.zip")
-            .is_err()
-    );
-    assert_eq!(seen(&server).len(), 1, "the download was never started");
-}
-
-#[test]
-fn tags_and_file_names_that_are_not_plain_are_refused_before_any_request() {
-    let server = release_server(9);
-    let gh = github(&server, None);
-    for (tag, file) in [
-        ("a/b", "x.zip"),
-        ("-x", "x.zip"),
-        ("..", "x.zip"),
-        ("t", "../x.zip"),
-        ("t", "a b.zip"),
-        ("", "x.zip"),
-        ("t", ""),
-    ] {
-        assert!(
-            gh.release_asset(&repo(), tag, file).is_err(),
-            "{tag:?} {file:?}"
-        );
-    }
-    assert!(server.requests.lock().unwrap().is_empty());
 }
 
 #[test]

@@ -72,8 +72,7 @@ write_release() { # stem, version, [repo], [name], [extra top-level lines], [for
         [ -n "$extra" ] && echo "$extra"
         echo
         echo "[archive]"
-        echo "tag = \"$name-v$version\""
-        echo "file = \"Toaster-$version.zip\""
+        echo "path = \"downloads/addons/$name/$version/Toaster-$version.zip\""
         echo "sha256 = \"$hash\""
     } > "$here/$stem.toml"
     sign_file "$here/$stem.toml"

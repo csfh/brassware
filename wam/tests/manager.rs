@@ -15,7 +15,7 @@ use wam::verify::VerifyError;
 
 fn nothing_happened(env: &Env) {
     assert!(
-        env.github.assets_asked_for.borrow().is_empty(),
+        env.archives.asked.borrow().is_empty(),
         "no archive was downloaded"
     );
     assert_eq!(
@@ -47,11 +47,12 @@ fn the_newest_release_is_installed_and_everything_about_it_is_recorded() {
         ("example.test", alice_fp().as_str())
     );
     assert_eq!(
-        *env.github.assets_asked_for.borrow(),
+        *env.archives.asked.borrow(),
         vec![(
-            "toaster-v0.2.0".to_string(),
-            "Toaster-0.2.0.zip".to_string()
-        )]
+            "example.test".to_string(),
+            "downloads/addons/toaster/0.2.0/Toaster-0.2.0.zip".to_string()
+        )],
+        "the archive comes from the publisher's own site, at the path that was signed"
     );
 }
 
@@ -203,13 +204,13 @@ fn a_missing_signature_is_refused() {
 }
 
 #[test]
-fn an_archive_swapped_on_the_release_is_refused_and_nothing_is_unpacked() {
-    let github = toaster_repository().asset(
-        "toaster-v0.2.0",
-        "Toaster-0.2.0.zip",
+fn an_archive_swapped_on_the_site_is_refused_and_nothing_is_unpacked() {
+    let mut env = Env::standard();
+    env.archives = env.archives.with(
+        "example.test",
+        "downloads/addons/toaster/0.2.0/Toaster-0.2.0.zip",
         fixture_bytes!("Toaster-0.1.0.zip"),
     );
-    let env = Env::with(github);
     let error = env
         .manager()
         .add(&toaster(), None, &mut State::default())
@@ -349,7 +350,7 @@ fn an_older_version_is_found_by_walking_the_history_of_release_toml() {
         fs::read_to_string(env.dir.path().join("Toaster/Core.lua")).unwrap(),
         "-- toaster 0.1.0\n"
     );
-    assert_eq!(env.github.assets_asked_for.borrow().len(), 1);
+    assert_eq!(env.archives.asked.borrow().len(), 1);
 }
 
 #[test]
@@ -418,7 +419,7 @@ fn update_installs_a_newer_release_and_leaves_an_up_to_date_one_alone() {
         }
     );
     assert_eq!(
-        env.github.assets_asked_for.borrow().len(),
+        env.archives.asked.borrow().len(),
         2,
         "an up-to-date update downloads nothing"
     );
@@ -438,7 +439,7 @@ fn update_never_goes_back_to_an_older_release() {
             found: "0.2.0".into()
         }
     );
-    assert!(env.github.assets_asked_for.borrow().is_empty());
+    assert!(env.archives.asked.borrow().is_empty());
     assert_eq!(
         state.get("csfh/brassware:toaster").unwrap().version,
         "0.3.0"
@@ -472,7 +473,7 @@ fn the_same_version_published_with_another_archive_is_refused() {
         matches!(explicit, ManagerError::SameVersionDifferentArchive { .. }),
         "an explicit request does not allow it either"
     );
-    assert!(env.github.assets_asked_for.borrow().is_empty());
+    assert!(env.archives.asked.borrow().is_empty());
 }
 
 #[test]
@@ -499,7 +500,7 @@ fn a_package_never_changes_publisher_on_its_own_and_is_not_asked_about_it() {
         env.publishers.asked.borrow().is_empty(),
         "the new publisher's key was not even fetched"
     );
-    assert!(env.github.assets_asked_for.borrow().is_empty());
+    assert!(env.archives.asked.borrow().is_empty());
 }
 
 #[test]
@@ -530,7 +531,7 @@ fn outdated_names_the_version_an_update_would_install_and_downloads_nothing() {
     assert_eq!(report.len(), 1);
     assert_eq!(report[0].0, "csfh/brassware:toaster");
     assert_eq!(report[0].1, Ok(Some("0.2.0".to_string())));
-    assert!(env.github.assets_asked_for.borrow().is_empty());
+    assert!(env.archives.asked.borrow().is_empty());
 }
 
 #[test]

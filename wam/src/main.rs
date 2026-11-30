@@ -6,11 +6,11 @@ use std::process::ExitCode;
 
 use clap::{Parser, Subcommand};
 use serde_json::json;
-use wam::api::{HttpGithub, HttpPublisherKeys};
+use wam::api::{HttpGithub, HttpPublisher};
 use wam::config::{self, ConfigFile, Settings, Spec};
 use wam::detect::{self, Places};
 use wam::github::PackageId;
-use wam::manager::Manager;
+use wam::manager::{Manager, Sources};
 use wam::publisher::{
     Approver, PublisherError, PublisherKeys, Question, establish, validate_domain,
 };
@@ -103,9 +103,9 @@ enum ReleaseAction {
         /// Your gpg key (fingerprint)
         #[arg(long)]
         key: String,
-        /// The GitHub Release that holds the archive (default: NAME-vVERSION)
+        /// Where the archive will be on your site: https://PUBLISHER/PATH, e.g. downloads/addons/toaster/0.4.0/toaster-0.4.0.zip
         #[arg(long)]
-        tag: Option<String>,
+        path: String,
         /// When this release stops counting (RFC 3339), optional
         #[arg(long)]
         expires: Option<String>,
@@ -287,7 +287,7 @@ fn print_json(value: serde_json::Value) {
 /// What a command needs to talk to the world: GitHub, publishers, the person at the terminal.
 struct World {
     github: HttpGithub,
-    publishers: HttpPublisherKeys,
+    publishers: HttpPublisher,
     approver: TerminalApprover,
     flags: BTreeMap<String, String>,
 }
@@ -296,7 +296,7 @@ impl World {
     fn new(flags: &[String]) -> Result<Self, Failure> {
         Ok(World {
             github: HttpGithub::new(HttpGithub::token_from_environment())?,
-            publishers: HttpPublisherKeys::new()?,
+            publishers: HttpPublisher::new()?,
             approver: TerminalApprover,
             flags: trust_flags(flags)?,
         })
@@ -308,8 +308,11 @@ impl World {
         context: &'a Context,
     ) -> Manager<'a, HttpGithub> {
         Manager::new(
-            &self.github,
-            &self.publishers,
+            Sources {
+                github: &self.github,
+                keys: &self.publishers,
+                archives: &self.publishers,
+            },
             &self.approver,
             addons_dir,
             &context.settings.publishers,
@@ -340,32 +343,26 @@ fn run_release(action: ReleaseAction) -> Result<(), Failure> {
             version,
             publisher,
             key,
-            tag,
+            path,
             expires,
             out,
             skip_hosted_check,
         } => {
             let bytes =
                 std::fs::read(&archive).map_err(|e| format!("{}: {e}", archive.display()))?;
-            let file_name = archive
-                .file_name()
-                .and_then(|n| n.to_str())
-                .ok_or("the archive needs a file name")?;
             let release = Release {
                 archive: &bytes,
-                archive_file: file_name,
+                archive_path: &path,
                 repo: &repo,
                 name: &name,
                 version: &version,
                 publisher: &publisher,
-                tag: tag.as_deref(),
                 expires: expires.as_deref(),
             };
             let signed = sign(&release, &GpgBinary::default(), &key, now())?;
             std::fs::create_dir_all(&out)?;
             std::fs::write(out.join("secwrap.toml"), &signed.release_toml)?;
             std::fs::write(out.join("secwrap.toml.asc"), &signed.signature)?;
-            let tag = tag.clone().unwrap_or_else(|| format!("{name}-v{version}"));
             println!(
                 "wrote {} and {} (signed by {})",
                 out.join("secwrap.toml").display(),
@@ -373,7 +370,7 @@ fn run_release(action: ReleaseAction) -> Result<(), Failure> {
                 signed.fingerprint
             );
             if !skip_hosted_check {
-                match HttpPublisherKeys::new()
+                match HttpPublisher::new()
                     .map(|keys| check_hosted_key(&keys, &publisher, &signed.fingerprint))
                 {
                     Ok(HostedKey::Matches) => {
@@ -392,7 +389,8 @@ fn run_release(action: ReleaseAction) -> Result<(), Failure> {
                 }
             }
             println!(
-                "next: attach {file_name} to a GitHub Release for the tag {tag}, then commit secwrap.toml and secwrap.toml.asc together as {}",
+                "next: publish {} at https://{publisher}/{path} (deploy your site), then commit secwrap.toml and secwrap.toml.asc together as {}",
+                archive.display(),
                 if release.name.is_empty() {
                     "secwrap.toml"
                 } else {
@@ -427,7 +425,7 @@ fn run_release(action: ReleaseAction) -> Result<(), Failure> {
                     .map_err(|e| format!("{}: {e}", path.display()))?,
                 None => {
                     let domain = validate_domain(&peek_publisher(&bytes)?)?;
-                    HttpPublisherKeys::new()?.key(&domain)?
+                    HttpPublisher::new()?.key(&domain)?
                 }
             };
             let keys = TrustedKeys::parse_single(&key_text)?;
@@ -495,7 +493,7 @@ fn run_publisher(
                 &domain,
                 "",
                 "",
-                &HttpPublisherKeys::new()?,
+                &HttpPublisher::new()?,
                 None,
                 flags.get(&domain).map(String::as_str),
                 &TerminalApprover,

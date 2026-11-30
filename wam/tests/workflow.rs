@@ -58,7 +58,7 @@ fn install_again_verifies_but_downloads_nothing_and_a_missing_folder_is_put_back
         })
     );
     assert_eq!(
-        env.github.assets_asked_for.borrow().len(),
+        env.archives.asked.borrow().len(),
         1,
         "nothing is downloaded the second time"
     );
@@ -167,7 +167,7 @@ fn a_locked_version_that_is_now_published_with_another_archive_is_refused() {
         "{:?}",
         results[0].1
     );
-    assert!(env.github.assets_asked_for.borrow().is_empty());
+    assert!(env.archives.asked.borrow().is_empty());
 }
 
 #[test]

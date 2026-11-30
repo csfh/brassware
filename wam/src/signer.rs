@@ -26,16 +26,15 @@ pub enum SignError {
     SelfCheck(String),
 }
 
-/// Everything secwrap.toml says. The archive's own bytes give the hash; its file name is the Release asset's name.
+/// Everything secwrap.toml says. The archive's own bytes give the hash; `archive_path` is where it will be on the
+/// publisher's site (`https://<publisher>/<archive_path>`).
 pub struct Release<'a> {
     pub archive: &'a [u8],
-    pub archive_file: &'a str,
+    pub archive_path: &'a str,
     pub repo: &'a str,
     pub name: &'a str,
     pub version: &'a str,
     pub publisher: &'a str,
-    /// The GitHub Release holding the archive; `<name>-v<version>` when not given.
-    pub tag: Option<&'a str>,
     /// RFC 3339.
     pub expires: Option<&'a str>,
 }
@@ -44,10 +43,6 @@ pub struct Release<'a> {
 pub fn render(release: &Release) -> Result<String, SignError> {
     let publisher =
         validate_domain(release.publisher).map_err(|e| SignError::Invalid(e.to_string()))?;
-    let tag = release
-        .tag
-        .map(str::to_string)
-        .unwrap_or_else(|| format!("{}-v{}", release.name, release.version));
     let mut text = format!(
         "format = 1\npublisher = \"{publisher}\"\nrepo = \"{}\"\nname = \"{}\"\nversion = \"{}\"\n",
         release.repo, release.name, release.version
@@ -56,8 +51,8 @@ pub fn render(release: &Release) -> Result<String, SignError> {
         text.push_str(&format!("expires = \"{expires}\"\n"));
     }
     text.push_str(&format!(
-        "\n[archive]\ntag = \"{tag}\"\nfile = \"{}\"\nsha256 = \"{}\"\n",
-        release.archive_file,
+        "\n[archive]\npath = \"{}\"\nsha256 = \"{}\"\n",
+        release.archive_path,
         sha256_hex(release.archive)
     ));
     ReleaseFile::parse(text.as_bytes()).map_err(|e| SignError::Invalid(e.to_string()))?;

@@ -7,8 +7,8 @@ use std::collections::{BTreeMap, HashMap};
 
 use tempfile::TempDir;
 use wam::github::{Github, GithubError, PackageId, RepoName};
-use wam::manager::Manager;
-use wam::publisher::{Approver, PublisherError, PublisherKeys, Question};
+use wam::manager::{Manager, Sources};
+use wam::publisher::{Approver, PublisherArchives, PublisherError, PublisherKeys, Question};
 use wam::state::Installed;
 
 #[macro_export]
@@ -46,14 +46,12 @@ pub fn fingerprint(name: &str) -> String {
     line.split_once(' ').unwrap().1.to_string()
 }
 
-/// A stub GitHub: files by (path, commit), file histories, and release assets by (tag, name).
+/// A stub GitHub: files by (path, commit) and file histories. (Archives are not on GitHub: see FakeArchives.)
 #[derive(Default)]
 pub struct FakeGithub {
     pub files: HashMap<(String, Option<String>), Vec<u8>>,
     pub history: HashMap<String, Vec<String>>,
-    pub assets: HashMap<(String, String), Vec<u8>>,
     pub fail_history: bool,
-    pub assets_asked_for: RefCell<Vec<(String, String)>>,
     pub files_asked_for: RefCell<Vec<(String, Option<String>)>>,
 }
 
@@ -66,11 +64,6 @@ impl FakeGithub {
     pub fn history(mut self, path: &str, commits: &[&str]) -> Self {
         self.history
             .insert(path.into(), commits.iter().map(|c| c.to_string()).collect());
-        self
-    }
-    pub fn asset(mut self, tag: &str, file: &str, bytes: &[u8]) -> Self {
-        self.assets
-            .insert((tag.into(), file.into()), bytes.to_vec());
         self
     }
 }
@@ -112,19 +105,6 @@ impl Github for FakeGithub {
             .map(|c| c.iter().take(limit).cloned().collect())
             .unwrap_or_default())
     }
-    fn release_asset(&self, _: &RepoName, tag: &str, file: &str) -> Result<Vec<u8>, GithubError> {
-        self.assets_asked_for
-            .borrow_mut()
-            .push((tag.to_string(), file.to_string()));
-        self.assets
-            .get(&(tag.to_string(), file.to_string()))
-            .cloned()
-            .ok_or(GithubError::Status {
-                what: "a release file".into(),
-                status: 404,
-                hint: String::new(),
-            })
-    }
 }
 
 pub struct FakePublishers {
@@ -154,6 +134,36 @@ impl PublisherKeys for FakePublishers {
             domain: domain.into(),
             reason: "HTTP 404".into(),
         })
+    }
+}
+
+/// A stub publisher site's archives, by (domain, path), and what was asked for.
+#[derive(Default)]
+pub struct FakeArchives {
+    pub files: HashMap<(String, String), Vec<u8>>,
+    pub asked: RefCell<Vec<(String, String)>>,
+}
+
+impl FakeArchives {
+    pub fn with(mut self, domain: &str, path: &str, bytes: &[u8]) -> Self {
+        self.files
+            .insert((domain.into(), path.into()), bytes.to_vec());
+        self
+    }
+}
+
+impl PublisherArchives for FakeArchives {
+    fn archive(&self, domain: &str, path: &str) -> Result<Vec<u8>, PublisherError> {
+        self.asked
+            .borrow_mut()
+            .push((domain.to_string(), path.to_string()));
+        self.files
+            .get(&(domain.to_string(), path.to_string()))
+            .cloned()
+            .ok_or(PublisherError::Archive {
+                domain: domain.into(),
+                reason: "HTTP 404".into(),
+            })
     }
 }
 
@@ -191,8 +201,7 @@ pub fn toaster() -> PackageId {
     PackageId::parse("csfh/brassware:toaster").unwrap()
 }
 
-/// toaster 0.2.0 (commit c2) and 0.1.0 (commit c1) of csfh/brassware, genuinely signed by alice for example.test, with their
-/// archives attached to Releases named toaster-v<version>.
+/// toaster 0.2.0 (commit c2) and 0.1.0 (commit c1) of csfh/brassware, genuinely signed by alice for example.test.
 pub fn toaster_repository() -> FakeGithub {
     FakeGithub::default()
         .history("toaster/secwrap.toml", &["c2", "c1"])
@@ -216,14 +225,19 @@ pub fn toaster_repository() -> FakeGithub {
             Some("c1"),
             fixture_bytes!("secwrap-0.1.0.toml.asc"),
         )
-        .asset(
-            "toaster-v0.2.0",
-            "Toaster-0.2.0.zip",
+}
+
+/// Their archives, on the publisher's site at the paths the fixtures sign.
+pub fn toaster_archives() -> FakeArchives {
+    FakeArchives::default()
+        .with(
+            "example.test",
+            "downloads/addons/toaster/0.2.0/Toaster-0.2.0.zip",
             fixture_bytes!("Toaster-0.2.0.zip"),
         )
-        .asset(
-            "toaster-v0.1.0",
-            "Toaster-0.1.0.zip",
+        .with(
+            "example.test",
+            "downloads/addons/toaster/0.1.0/Toaster-0.1.0.zip",
             fixture_bytes!("Toaster-0.1.0.zip"),
         )
 }
@@ -232,6 +246,7 @@ pub fn toaster_repository() -> FakeGithub {
 pub struct Env {
     pub github: FakeGithub,
     pub publishers: FakePublishers,
+    pub archives: FakeArchives,
     pub user: FakeUser,
     pub pins: BTreeMap<String, String>,
     pub flags: BTreeMap<String, String>,
@@ -248,6 +263,7 @@ impl Env {
         Env {
             github,
             publishers: FakePublishers::serving("example.test", fixture!("alice.pub.asc")),
+            archives: toaster_archives(),
             user: FakeUser::saying(true),
             pins: BTreeMap::new(),
             flags: BTreeMap::new(),
@@ -258,8 +274,11 @@ impl Env {
 
     pub fn manager(&self) -> Manager<'_, FakeGithub> {
         Manager::new(
-            &self.github,
-            &self.publishers,
+            Sources {
+                github: &self.github,
+                keys: &self.publishers,
+                archives: &self.archives,
+            },
             &self.user,
             self.dir.path(),
             &self.pins,

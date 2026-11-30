@@ -3,14 +3,13 @@
 //! ```toml
 //! format    = 1
 //! publisher = "brassware.csfh.dev"   # whose key signed this; the key is served at /.well-known/secwrap/key.asc
-//! repo      = "csfh/brassware"             # bound: a release is refused for any other repository...
+//! repo      = "csfh/brassware"       # bound: a release is refused for any other repository...
 //! name      = "toaster"              # ...or any other package
 //! version   = "0.2.0"                # semver
 //! expires   = "2027-06-01T00:00:00Z" # optional, RFC 3339 in quotes
 //!
 //! [archive]
-//! tag    = "toaster-v0.2.0"          # the GitHub Release that holds the file: a hosting label, no trust in it
-//! file   = "Toaster-0.2.0.zip"       # a Release asset; a zip
+//! path   = "downloads/addons/toaster/0.2.0/toaster-0.2.0.zip"  # a zip on the publisher's site: https://<publisher>/<path>
 //! sha256 = "..."
 //! ```
 //!
@@ -44,8 +43,9 @@ pub struct ReleaseFile {
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Archive {
-    pub tag: String,
-    pub file: String,
+    /// Where the archive is on the publisher's own site: `https://<publisher>/<path>`. A path, not a URL, so that what is
+    /// signed cannot name another host.
+    pub path: String,
     pub sha256: String,
 }
 
@@ -59,10 +59,11 @@ pub enum ReleaseError {
     BadVersion(String),
     #[error("{0:?} is not a SHA-256 (64 hexadecimal digits)")]
     BadHash(String),
-    #[error("{0:?} is not an archive file name (letters, digits, . _ - and ending in .zip)")]
-    BadArchiveFile(String),
-    #[error("{0:?} is not a release tag name (letters, digits, . _ -)")]
-    BadTag(String),
+    #[error(
+        "{0:?} is not an archive path (folders and a file name of letters, digits, . _ - , the file ending in .zip: \
+         no .. or empty parts, no / at either end, no % : @ ? # or \\)"
+    )]
+    BadArchivePath(String),
     #[error("{0:?} is not a package name (lower-case letters, digits, _ -)")]
     BadName(String),
     #[error("{0:?} is not a time (RFC 3339, in quotes)")]
@@ -103,6 +104,17 @@ fn is_archive_file(text: &str) -> bool {
     text.strip_suffix(".zip").is_some_and(is_label)
 }
 
+/// `a/b/c.zip`: plain parts only, so that joined to `https://<publisher>/` it can only be a file on that site: nothing
+/// that changes the host, the port or the query, nothing that climbs out of a folder, nothing percent-encoded.
+pub fn is_archive_path(text: &str) -> bool {
+    if text.is_empty() || text.len() > 256 {
+        return false;
+    }
+    let parts: Vec<&str> = text.split('/').collect();
+    let (file, folders) = parts.split_last().expect("split gives at least one part");
+    is_archive_file(file) && folders.iter().all(|folder| is_label(folder))
+}
+
 fn is_sha256(text: &str) -> bool {
     text.len() == 64 && text.bytes().all(|b| b.is_ascii_hexdigit())
 }
@@ -134,11 +146,8 @@ impl ReleaseFile {
         if !is_sha256(&release.archive.sha256) {
             return Err(ReleaseError::BadHash(release.archive.sha256));
         }
-        if !is_archive_file(&release.archive.file) {
-            return Err(ReleaseError::BadArchiveFile(release.archive.file));
-        }
-        if !is_label(&release.archive.tag) {
-            return Err(ReleaseError::BadTag(release.archive.tag));
+        if !is_archive_path(&release.archive.path) {
+            return Err(ReleaseError::BadArchivePath(release.archive.path));
         }
         if let Some(expires) = &release.expires {
             OffsetDateTime::parse(expires, &Rfc3339)
