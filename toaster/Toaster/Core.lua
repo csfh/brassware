@@ -694,34 +694,49 @@ function ns.killed(message)
     if name then return name, tonumber(xp) end
 end
 
--- Your own loot line ("You receive loot: [Item]x3."): the item link, its item ID, the count, and how it came ("loot",
--- "pushed" for items handed to you, "created" for crafting); nil for anything else (someone else's loot, a line
--- without an item). The multiple forms are tried first: the single form's pattern would
--- swallow "[Item]x3". The game's own strings; the English text only if this client lacks the name.
-local lootPatterns
-function ns.ownLoot(message)
-    if not lootPatterns then
-        lootPatterns = {}
-        for _, entry in ipairs({
-            { "LOOT_ITEM_SELF_MULTIPLE", "You receive loot: %sx%d." }, { "LOOT_ITEM_PUSHED_SELF_MULTIPLE", "You receive item: %sx%d." },
-            { "LOOT_ITEM_CREATED_SELF_MULTIPLE", "You create: %sx%d." },
-            { "LOOT_ITEM_SELF", "You receive loot: %s." }, { "LOOT_ITEM_PUSHED_SELF", "You receive item: %s." },
-            { "LOOT_ITEM_CREATED_SELF", "You create: %s." },
-        }) do
-            local format = type(_G[entry[1]]) == "string" and _G[entry[1]] or entry[2]
+-- A gained link in a chat line. `specs` is tried in order, each { globalName, english }: the game's string, or the
+-- English when this client lacks it. A multiple form has to come before the single form that would swallow its count.
+-- A global whose name contains MULTIPLE carries a count; any other match counts as one. Returns the link, its id,
+-- the count and the spec that matched. Nothing when none match, and no later spec when the first link has no id.
+local compiledGains = setmetatable({}, { __mode = "k" })
+
+function ns.matchGain(message, specs, kind)
+    local patterns = compiledGains[specs]
+    if not patterns then
+        patterns = {}
+        for _, spec in ipairs(specs) do
+            local format = type(_G[spec[1]]) == "string" and _G[spec[1]] or spec[2]
             local pattern = ns.pattern(format)
-            local how = entry[1]:find("PUSHED", 1, true) and "pushed" or entry[1]:find("CREATED", 1, true) and "created" or "loot"
-            if pattern then lootPatterns[#lootPatterns + 1] = { pattern = pattern, how = how, multiple = entry[1]:find("MULTIPLE", 1, true) ~= nil } end
+            if pattern then
+                patterns[#patterns + 1] = { pattern = pattern, spec = spec, multiple = spec[1]:find("MULTIPLE", 1, true) ~= nil }
+            end
         end
+        compiledGains[specs] = patterns
     end
-    for _, p in ipairs(lootPatterns) do
+    for _, p in ipairs(patterns) do
         local link, count = ns.match(message, p.pattern)
         if link then
-            local itemID = tonumber(link:match("item:(%d+)"))
-            if not itemID then return end
-            return link, itemID, p.multiple and tonumber(count) or 1, p.how
+            local id = tonumber(link:match(kind .. ":(%d+)"))
+            if not id then return end
+            return link, id, p.multiple and tonumber(count) or 1, p.spec
         end
     end
+end
+
+-- Your own loot line: the item link, its item id, the count, and how it came ("loot", "pushed" for an item handed to
+-- you, "created" for crafting). Nil for someone else's loot, or a line with no item. Multiple forms come first.
+local LOOT_SPECS = {
+    { "LOOT_ITEM_SELF_MULTIPLE", "You receive loot: %sx%d." }, { "LOOT_ITEM_PUSHED_SELF_MULTIPLE", "You receive item: %sx%d." },
+    { "LOOT_ITEM_CREATED_SELF_MULTIPLE", "You create: %sx%d." },
+    { "LOOT_ITEM_SELF", "You receive loot: %s." }, { "LOOT_ITEM_PUSHED_SELF", "You receive item: %s." },
+    { "LOOT_ITEM_CREATED_SELF", "You create: %s." },
+}
+
+function ns.ownLoot(message)
+    local link, itemID, count, spec = ns.matchGain(message, LOOT_SPECS, "item")
+    if not link then return end
+    local how = spec[1]:find("PUSHED", 1, true) and "pushed" or spec[1]:find("CREATED", 1, true) and "created" or "loot"
+    return link, itemID, count, how
 end
 
 -- A colour as "|cffrrggbb" text.

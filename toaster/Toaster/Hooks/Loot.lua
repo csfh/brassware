@@ -81,30 +81,12 @@ local function showItem(link, itemID, q, total, onGone)
     end
 end
 
--- Your own currency line ("You receive currency: [Bronze] x40."): the link, currency ID and amount; nil otherwise.
--- The multiple forms are tried first, as in ns.ownLoot.
-local currencyPatterns
-local function ownCurrency(message)
-    if not currencyPatterns then
-        currencyPatterns = {}
-        for _, entry in ipairs({
-            { "CURRENCY_GAINED_MULTIPLE_BONUS", "You receive currency: %s x%d. (Bonus Objective)" },
-            { "CURRENCY_GAINED_MULTIPLE", "You receive currency: %s x%d." },
-            { "CURRENCY_GAINED", "You receive currency: %s." },
-        }) do
-            local pattern = ns.pattern(type(_G[entry[1]]) == "string" and _G[entry[1]] or entry[2])
-            if pattern then currencyPatterns[#currencyPatterns + 1] = { pattern = pattern, multiple = entry[1] ~= "CURRENCY_GAINED" } end
-        end
-    end
-    for _, p in ipairs(currencyPatterns) do
-        local link, count = ns.match(message, p.pattern)
-        if link then
-            local currencyID = tonumber(link:match("currency:(%d+)"))
-            if not currencyID then return end
-            return link, currencyID, p.multiple and tonumber(count) or 1
-        end
-    end
-end
+-- Multiple forms first, so the single form does not swallow "[Bronze] x40". ns.matchGain reads the line.
+local CURRENCY_SPECS = {
+    { "CURRENCY_GAINED_MULTIPLE_BONUS", "You receive currency: %s x%d. (Bonus Objective)" },
+    { "CURRENCY_GAINED_MULTIPLE", "You receive currency: %s x%d." },
+    { "CURRENCY_GAINED", "You receive currency: %s." },
+}
 
 local function currencyInfo(currencyID)
     return C_CurrencyInfo and C_CurrencyInfo.GetCurrencyInfo and C_CurrencyInfo.GetCurrencyInfo(currencyID)
@@ -174,7 +156,7 @@ ToastMix.RegisterHook("loot", function()
         end,
         CHAT_MSG_CURRENCY = function(message)
             if not ns.option("currency") then return end
-            local link, currencyID, count = ownCurrency(message)
+            local link, currencyID, count = ns.matchGain(message, CURRENCY_SPECS, "currency")
             if not link or SKIP_CURRENCY[currencyID] then return end
             local key = "currency:" .. currencyID
             counts[key] = (counts[key] or 0) + count
