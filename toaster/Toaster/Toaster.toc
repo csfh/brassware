@@ -2,7 +2,7 @@
 ## Title: Toaster
 ## Group: Brassware
 ## Notes: Sonner-style toast notifications at the top of the screen, with an API for other addons and built-in toasts for loot, XP, progress, quests, mail, groups, friends and guild, combat, buffs running out, enemy players nearby and your PvP flag, warnings, whispers and mentions, resting, trainers, a session recap, and records and milestones. Icons, progress bars and buttons; long text shows in full when you hover the stack. A minimap button opens the settings (right-click clears every toast); /toaster minimap hides or shows it.
-## Version: 0.4.0
+## Version: 0.4.1
 ## IconTexture: Interface\AddOns\Toaster\Media\Toaster
 ## OptionalDeps: Atelier, Brassware
 ## SavedVariables: ToastMixDB
