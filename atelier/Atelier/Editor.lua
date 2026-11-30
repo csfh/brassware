@@ -495,13 +495,9 @@ local LAYOUT_CONTROLS = {
 -- Types: every element of a type at once
 --------------------------------------------------------------------------------
 
--- The catalog items of a type and of the types under it.
+-- The catalog items of a type and of the types under it, in catalog order. The list is the catalog's.
 local function typeItems(t)
-    local list = {}
-    for _, item in ns.Catalog.each() do
-        if ns.Types.within(ns.typeOf(item), t) then list[#list + 1] = item end
-    end
-    return list
+    return ns.Catalog.itemsUnder(t)
 end
 
 local function typeCount(t)

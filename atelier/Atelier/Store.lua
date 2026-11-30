@@ -674,13 +674,9 @@ function Store.reconcile(paths)
     for k, v in pairs(paths) do reconcileOne(type(k) == "string" and k or v) end
 end
 
--- Every catalog path of a type or of a type under it (a set).
+-- Every catalog path of a type or of a type under it (a set). The catalog keeps it.
 local function typePaths(t)
-    local set = {}
-    for path, i in pairs(ns.Catalog.info()) do
-        if i.type and ns.Types.within(i.type, t) then set[path] = true end
-    end
-    return set
+    return ns.Catalog.pathsUnder(t)
 end
 Store.typePaths = typePaths
 

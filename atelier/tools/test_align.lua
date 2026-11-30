@@ -109,9 +109,16 @@ nearFile("Types.lua")
 nearFile("Store.lua")
 local Nearest = nearNs.Store
 nearNs.Paths = { resolve = function() return nil end }
-nearNs.Catalog = { info = function()
-    return { ActionButton1HotKey = { type = "hotkey", label = "Hotkey", kind = "FontString" } }
-end }
+nearNs.Catalog = {
+    info = function()
+        return { ActionButton1HotKey = { type = "hotkey", label = "Hotkey", kind = "FontString" } }
+    end,
+    -- The hotkey sits under Hotkey, Number and All Text, as Catalog.pathsUnder would say.
+    pathsUnder = function(t)
+        if nearNs.Types.within("hotkey", t) then return { ActionButton1HotKey = true } end
+        return {}
+    end,
+}
 
 -- a fixed colour can be shown; one that follows a unit cannot, when the element has no unit
 local function fixedColor(value) return type(value) ~= "table" or value.mode == nil end

@@ -199,15 +199,20 @@ end
 --   each()             for group, item in Catalog.each(): every item, in catalog order
 --   find(path)         the group and item a path belongs to, or nil
 --   info()             path -> { label, kind, type, unit } for every path (read it, never write it)
+--   pathsUnder(t)      path -> true for t and every type under it (shared; read it, never write it)
+--   itemsUnder(t)      the items of those types, in catalog order (shared; read it, never write it)
 --
--- Needs nothing else loaded while the data is read or added to (tools/test_catalog.lua loads this file alone); info
--- reads ns.typeOf (Types.lua) when first asked.
+-- Needs nothing else loaded while the data is read or added to (tools/test_catalog.lua loads this file alone).
+-- info, pathsUnder and itemsUnder read ns.typeOf when first asked, and the last two also read Types.chain (Types.lua).
+-- A look and the type menu ask once per type, so the sets are kept until the next add instead of walked again.
 
 local Catalog = {}
 ns.Catalog = Catalog
 Catalog.barText = barText
 
-local byPath, infos -- derived from ns.CATALOG, rebuilt on the next read after an add
+-- Derived from ns.CATALOG and dropped by the next add: path index, per-path info, and which paths and items
+-- sit under each type.
+local byPath, infos, underPaths, underItems
 
 local function index()
     if not byPath then
@@ -223,9 +228,13 @@ local function index()
     return byPath
 end
 
+local function dropDerived()
+    byPath, infos, underPaths, underItems = nil, nil, nil, nil
+end
+
 function Catalog.add(group)
     ns.CATALOG[#ns.CATALOG + 1] = group
-    byPath, infos = nil, nil
+    dropDerived()
     return group
 end
 
@@ -233,7 +242,7 @@ function Catalog.join(area, item)
     for _, group in ipairs(ns.CATALOG) do
         if group.area == area then
             table.insert(group.items, item)
-            byPath, infos = nil, nil
+            dropDerived()
             return group
         end
     end
@@ -268,4 +277,58 @@ function Catalog.info()
         end
     end
     return infos
+end
+
+-- One walk fills both. A path belongs to the first item that names it, as info does; an item belongs to its type
+-- and every type above that. Empty answers are one shared table each, so a miss does not allocate.
+local NO_PATHS, NO_ITEMS = {}, {}
+
+local function typeIndex()
+    if underPaths then return end
+    underPaths, underItems = {}, {}
+    local seen = {}
+    for _, group in ipairs(ns.CATALOG) do
+        for _, item in ipairs(group.items) do
+            local typ = ns.typeOf(item)
+            local chain = typ and ns.Types.chain(typ)
+            if chain and chain[1] then
+                local fresh = {}
+                for _, path in ipairs(item.paths) do
+                    if not seen[path] then
+                        seen[path] = true
+                        fresh[#fresh + 1] = path
+                    end
+                end
+                for i = 1, #chain do
+                    local ancestor = chain[i]
+                    local items = underItems[ancestor]
+                    if not items then
+                        items = {}
+                        underItems[ancestor] = items
+                    end
+                    items[#items + 1] = item
+                    if fresh[1] then
+                        local set = underPaths[ancestor]
+                        if not set then
+                            set = {}
+                            underPaths[ancestor] = set
+                        end
+                        for f = 1, #fresh do set[fresh[f]] = true end
+                    end
+                end
+            else
+                for _, path in ipairs(item.paths) do seen[path] = true end
+            end
+        end
+    end
+end
+
+function Catalog.pathsUnder(t)
+    typeIndex()
+    return underPaths[t] or NO_PATHS
+end
+
+function Catalog.itemsUnder(t)
+    typeIndex()
+    return underItems[t] or NO_ITEMS
 end
