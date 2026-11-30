@@ -1,0 +1,12 @@
+wam 0.1.0
+source commit: b60bac8327b53f4147d2395ea7cda4012169affc
+source date: 2026-11-29T21:04:25-05:00
+built in containers from the official Rust images, pinned by digest:
+  FROM rust:1.96-alpine@sha256:a41f7740f8b45d45795624eec13a8b42263cc700f19f7e4e86e04d3dda08a479
+  FROM rust:1.96-bookworm@sha256:a339861ae23e9abb272cea45dfafde21760d2ce6577a70f8a926153677902663
+x86_64-unknown-linux-musl: rustc 1.96.1 (31fca3adb 2026-06-26)
+  sha256 29b80ac7c312468a3a1bdc09f5348369a44d7804250937f0505cf6cb773bf8b4
+aarch64-unknown-linux-musl: rustc 1.96.1 (31fca3adb 2026-06-26)
+  sha256 d4bfa06e325f3ddfb83c771c0327a0da8926b3dd6da18015306ecaf2637a1b91
+x86_64-pc-windows-gnu: rustc 1.96.1 (31fca3adb 2026-06-26)
+  sha256 bed00d3b755a65ca3a45a74d24d6e1f553a538528e3ff092b1b08616fbf648f3
