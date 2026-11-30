@@ -1,10 +1,10 @@
 // The addons, read from the repository itself at build time so the site cannot disagree with it: every folder
-// `<package>/<Name>/<Name>.toc` is an addon, and a package that has a `secwrap.toml` has a signed release wam can install.
+// `<package>/<Name>/<Name>.toc` is an addon.
 import fs from 'node:fs';
 import path from 'node:path';
 
 export interface Addon {
-  /** The package name: the folder at the repository root (`toaster`), as in `csfh/brassware:toaster`. */
+  /** The package folder at the repository root (`toaster`). */
   pkg: string;
   /** The addon folder inside it (`Toaster`). */
   folder: string;
@@ -12,8 +12,6 @@ export interface Addon {
   version: string;
   /** The first sentence of the TOC's Notes. */
   summary: string;
-  /** Whether a signed release exists, i.e. whether `wam use` can install it. */
-  released: boolean;
 }
 
 /** The repository root: the build runs from www/. BRASSWARE_REPO_ROOT points it elsewhere (the tests build against a made-up one). */
@@ -50,7 +48,6 @@ export function readAddons(root: string = repoRoot): Addon[] {
         title: plain(field(toc, 'Title')) || inner.name,
         version: field(toc, 'Version'),
         summary: firstSentence(plain(field(toc, 'Notes'))),
-        released: fs.existsSync(path.join(packageDir, 'secwrap.toml')),
       });
     }
   }

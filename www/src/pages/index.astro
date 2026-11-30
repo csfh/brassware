@@ -16,19 +16,15 @@ const addons = readAddons();
           <h2>
             {addon.title}
             <span class="version">{addon.version}</span>
-            
-            {addon.released ? <span class="badge">install with wam</span> : <span class="badge soon">not released yet</span>}
           </h2>
           <p>{addon.summary}</p>
-          {addon.released && (
-            <p>
-              <code>wam use csfh/brassware:{addon.pkg}</code>
-            </p>
-          )}
+          <p>
+            <a href={`https://github.com/csfh/brassware/tree/main/${addon.pkg}/${addon.folder}`}>Source</a>
+          </p>
         </li>
       ))
     }
   </ul>
 
-  <p>See <a href="/install/">how to install</a> the released ones.</p>
+  <p>To install one, copy its addon folder (for example <code>toaster/Toaster</code>) into the game's <code>Interface/AddOns</code> folder.</p>
 </Base>

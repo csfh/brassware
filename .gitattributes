@@ -1,4 +1,0 @@
-# Signed bytes: a checkout that rewrites line endings (Windows, core.autocrlf) would break every signature.
-secwrap.toml -text
-secwrap.toml.asc -text
-key.asc -text

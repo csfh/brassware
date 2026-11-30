@@ -1,9 +1,0 @@
-format = 1
-publisher = "example.test"
-repo = "csfh/brassware"
-name = "toaster"
-version = "0.2.0"
-
-[archive]
-path = "downloads/addons/toaster/0.2.0/Toaster-0.2.0.zip"
-sha256 = "1d0fa34fc7966c2d557db70efda087737fda2fe5b80fff66040a5b612daf33dc"

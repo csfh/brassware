@@ -3,11 +3,9 @@ interface Props {
   title: string;
   description?: string;
 }
-const { title, description = 'Addons for the World of Warcraft Forever client, and the manager that installs only what their publisher signed.' } = Astro.props;
+const { title, description = 'Addons for the World of Warcraft Forever client.' } = Astro.props;
 const pages = [
   { href: '/', label: 'Addons' },
-  { href: '/install/', label: 'Install' },
-  { href: '/download/', label: 'Download' },
 ];
 const here = Astro.url.pathname;
 ---
@@ -87,6 +85,4 @@ const here = Astro.url.pathname;
   .addon h2 { margin: 0; display: flex; flex-wrap: wrap; gap: 0.25rem 0.75rem; align-items: baseline; font-size: 1.15rem; }
   .addon .version { color: var(--muted); font-weight: 400; font-size: 0.9rem; }
   .addon p { margin: 0.35rem 0 0; }
-  .badge { font-size: 0.75rem; font-weight: 600; padding: 0.1rem 0.5rem; border-radius: 999px; border: 1px solid var(--accent); color: var(--accent); }
-  .badge.soon { border-color: var(--rule); color: var(--muted); }
 </style>

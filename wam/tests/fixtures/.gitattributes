@@ -1,2 +1,0 @@
-# Signed bytes: a checkout that rewrites line endings (Windows, core.autocrlf) would break every signature.
-* -text

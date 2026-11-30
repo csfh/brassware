@@ -1,9 +1,0 @@
-format = 1
-publisher = "brassware.csfh.dev"
-repo = "csfh/brassware"
-name = "halo"
-version = "0.2.0"
-
-[archive]
-path = "downloads/addons/halo/0.2.0/halo-0.2.0.zip"
-sha256 = "e73d68dbe6686aaf30648415c1f3d0a8b814b4a690fbf3182feb4190d4097871"

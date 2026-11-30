@@ -19,7 +19,7 @@ function repo(files) {
 test('an addon is a folder holding its own .toc, and its fields are read', () => {
   const root = repo({ 'toaster/Toaster/Toaster.toc': '## Title: Toaster\n## Version: 0.4.0\n## Notes: Toasts. And more.\nCore.lua\n' });
   assert.deepEqual(readAddons(root), [
-    { pkg: 'toaster', folder: 'Toaster', title: 'Toaster', version: '0.4.0', summary: 'Toasts.', released: false },
+    { pkg: 'toaster', folder: 'Toaster', title: 'Toaster', version: '0.4.0', summary: 'Toasts.' },
   ]);
 });
 
@@ -30,17 +30,11 @@ test('game colour codes are removed from the title and the notes', () => {
   assert.equal(addon.summary, 'Red words.');
 });
 
-test('a signed release (secwrap.toml in the package folder) makes an addon installable', () => {
-  const root = repo({ 'a/A/A.toc': '## Title: A\n## Version: 1.0.0\n', 'a/secwrap.toml': 'format = 1\n', 'b/B/B.toc': '## Title: B\n## Version: 1.0.0\n' });
-  const released = Object.fromEntries(readAddons(root).map((a) => [a.pkg, a.released]));
-  assert.deepEqual(released, { a: true, b: false });
-});
-
 test('folders that are not addons are ignored: hidden ones, ones without their own .toc, files', () => {
   const root = repo({
     '.hidden/H/H.toc': '## Title: H\n',
     'tools/scripts/run.sh': '#!/bin/sh\n',
-    'wam/README.md': 'readme\n',
+    'docs/README.md': 'readme\n',
     'c/C/Other.toc': '## Title: wrong name\n',
     'd/D/D.toc': '## Title: D\n## Version: 2.0.0\n',
   });

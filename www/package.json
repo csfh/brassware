@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "The Brassware website: the addons, how to install them, and the publisher key wam checks releases against.",
+  "description": "The Brassware website: the addons and where to get them.",
   "scripts": {
     "dev": "astro dev",
     "build": "astro build",
