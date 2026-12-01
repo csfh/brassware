@@ -211,8 +211,9 @@ check(#cells == 5, "a button for each entry")
 check(W.last(cells[1].icon, "SetTexture")[1] == "Interface\\AddOns\\Almanac\\Media\\Almanac", "each row shows its addon's icon")
 check(cells[1].label.text == "Almanac" and cells[2].label.text == "Halo" and cells[5].label.text == "Toaster",
     "and its addon's name")
-check(W.last(cells[2], "SetPoint")[4] == 8 and W.last(cells[2], "SetPoint")[5] == -(8 + 34), "laid out in a list: one row below the last")
-check(W.last(cells[5], "SetPoint")[5] == -(8 + 4 * 34), "all the way down")
+-- (in the scrolling content, which starts six pixels inside the window)
+check(W.last(cells[2], "SetPoint")[4] == 2 and W.last(cells[2], "SetPoint")[5] == -(2 + 34), "laid out in a list: one row below the last")
+check(W.last(cells[5], "SetPoint")[5] == -(2 + 4 * 34), "all the way down")
 check(W.last(cells[1], "SetSize")[1] == 158 and W.last(cells[1], "SetSize")[2] == 34, "a row is 158 x 34")
 check(W.last(cells[1], "RegisterForClicks")[2] == "RightButtonUp", "each takes left and right clicks")
 
@@ -358,6 +359,29 @@ slash("MiniMap")
 check(button.shown == true and not world.env.BrasswareDB.hide, "/brassware minimap again brings it back")
 check(world.printed[#world.printed]:find("shown"), "and says so")
 
+local before = #world.printed
+slash("help")
+check(flyout.shown == false, "/brassware help does not open the flyout")
+check(#world.printed == before + 4, "/brassware help prints one line per command")
+check(world.printed[before + 1]:find("^Brassware: /brassware opens"), "...the first being the bare command")
+check(world.printed[before + 4]:find("^Brassware: /brassware help lists these commands%.$"), "...and the last being help")
+slash("  HELP  ")
+check(flyout.shown == false and #world.printed == before + 8, "/brassware HELP with spaces works the same")
+slash("frobnicate")
+check(flyout.shown == false, "an unknown word does not open the flyout")
+check(world.printed[#world.printed] == "Brassware: unknown command 'frobnicate'. Type /brassware help for the list.",
+    "an unknown word prints the unknown command line")
+slash("FROBNICATE")
+check(world.printed[#world.printed] == "Brassware: unknown command 'frobnicate'. Type /brassware help for the list.",
+    "an unknown word is echoed lowercased, as the other addons do")
+slash("minimap")
+check(button.shown == false and world.printed[#world.printed]:find("hidden"), "known subcommands still work after help")
+slash("minimap")
+check(button.shown == true, "and the minimap switch goes back")
+slash("")
+check(flyout.shown == true, "/brassware with no word still opens the flyout")
+slash("")
+
 button.scripts.OnClick(button, "LeftButton")
 button.scripts.OnEnter(button)
 local shownBefore = W.count(world.env.GameTooltip, "Show")
@@ -381,6 +405,19 @@ bad = W.boot({ db = { angle = 0 / 0 } }, addon)
 bad.login()
 at = W.last(bad.named("BrasswareMinimapButton"), "SetPoint")
 check(at[4] == at[4] and at[5] == at[5], "NaN does not put the button nowhere")
+
+-- a listener that errors does not unwind into the addon that registers
+do
+    local world = W.boot({}, addon)
+    local B = world.env.Brassware
+    local errors = {}
+    world.env.geterrorhandler = function() return function(err) errors[#errors + 1] = err end end
+    local after = false
+    B.listen(function() error("boom") end)
+    B.listen(function() after = true end)
+    check(B.Register("Fragile", entry("Fragile")) == true, "Register still answers when a listener errors")
+    check(after and #errors >= 1, "the other listeners run, and the error goes to the error handler")
+end
 
 print(("%d passed, %d failed"):format(passed, failed))
 os.exit(failed == 0 and 0 or 1)

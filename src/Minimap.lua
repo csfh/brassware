@@ -64,8 +64,9 @@ end
 local function update()
     if not button then return end
     local show = not db().hide and #Brassware.visible() > 0
+    local wasShown = button:IsShown()
     button:SetShown(show)
-    if not show then Brassware.hideFlyout() end
+    if wasShown and not show then Brassware.hideFlyout() end -- (not when it was never up: /brassware opens the flyout then)
     -- Other addons' buttons are in the flyout while this button is on the screen (and the player has not asked to
     -- keep them on the rim): there they are not drawn twice; without it they are the only way in, so they stay.
     Brassware.tuck(show and not db().keepRim)
@@ -161,7 +162,12 @@ end)
 SLASH_BRASSWARE1 = "/brassware"
 SlashCmdList.BRASSWARE = function(message)
     local word = tostring(message or ""):lower():match("^%s*(%S*)")
-    if word == "minimap" then
+    if word == "help" then
+        print("Brassware: /brassware opens the buttons.")
+        print("Brassware: /brassware minimap hides or shows the minimap button.")
+        print("Brassware: /brassware rim keeps other addons' buttons on the rim, or in the flyout while the minimap button shows.")
+        print("Brassware: /brassware help lists these commands.")
+    elseif word == "minimap" then
         local hide = not db().hide
         db().hide = hide or nil
         update()
@@ -171,7 +177,9 @@ SlashCmdList.BRASSWARE = function(message)
         db().keepRim = keep or nil
         update()
         print("Brassware: other addons' buttons " .. (keep and "stay on the minimap's rim." or "go in the flyout while this button shows."))
-    else
+    elseif word == "" then
         Brassware.toggleFlyout(button and button:IsShown() and button or nil)
+    else
+        print("Brassware: unknown command '" .. word .. "'. Type /brassware help for the list.")
     end
 end

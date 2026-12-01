@@ -1,6 +1,7 @@
 -- Offline test for the part of Brassware that takes other addons' minimap buttons off the rim once the flyout lists
 -- them (Discover.lua: Brassware.tuck, Brassware.collect; Minimap.lua: when it applies, /brassware rim). A tucked button
--- is moved under a hidden frame, so it is not drawn or clicked there; it keeps its own shown flag and anchors, so its
+-- is moved under a see-through frame (shown, alpha 0: a menu opened from it needs a visible owner) with its mouse off, so
+-- it is not drawn or clicked there; it keeps its own shown flag and anchors, so its
 -- addon's own Show/Hide still means what it meant, and it goes back where it was. Against a stub game. What it cannot
 -- show: what the real client's buttons and the addons that own them do when their button's parent changes.
 --   lua5.1 tools/test_tuck.lua        (from anywhere)
@@ -75,7 +76,9 @@ local B = world.env.Brassware
 local minimap = world.env.Minimap
 
 local holder = holderOf(questie)
-check(holder ~= nil and holder ~= minimap and holder.shown == false, "a LibDBIcon button is under a hidden frame after login")
+check(holder ~= nil and holder ~= minimap and holder.shown == true, "a LibDBIcon button is under a shown frame after login (a menu from it must have a visible owner)")
+check(W.last(holder, "SetAlpha")[1] == 0, "... which is see-through")
+check(W.last(questie, "EnableMouse")[1] == false, "... and the tucked button's mouse is off")
 check(holderOf(hand) == holder, "so is a hand-made button, under the same one")
 check(questie.shown == true and hand.shown == true, "each keeps its own shown flag: its addon's Show and Hide still mean what they did")
 check(notButton.parent == minimap and noScript.parent == minimap, "a frame that is not a button, and a button with no click script, stay on the rim")
@@ -139,6 +142,7 @@ hand:SetParent(other)
 check(holderOf(hand) == holder, "an addon that moves its tucked button elsewhere finds it back under the hidden frame")
 slash("rim")
 check(hand.parent == other, "and gets it back where it last asked for it")
+check(W.last(hand, "EnableMouse")[1] ~= false, "... with its mouse as it was")
 slash("rim")
 
 -- a fight: an addon that moves it back at once, again and again, is let go

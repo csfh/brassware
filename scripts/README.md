@@ -2,7 +2,7 @@
 
 What belongs to no single Brassware addon: the offline tests that load several of them, the test runner, the release
 script and the icon builder. They expect the addon repositories to be checked out side by side in one folder
-(`wow/almanac`, `wow/atelier`, `wow/brassware`, `wow/halo`, `wow/swatch`, `wow/tally`, `wow/toaster`); this repository is
+(`wow/almanac`, `wow/atelier`, `wow/automaton`, `wow/brassware`, `wow/halo`, `wow/swatch`, `wow/tally`, `wow/tether`, `wow/toaster`); this repository is
 `wow/brassware`, so these files are in `wow/brassware/scripts`.
 
 | | |

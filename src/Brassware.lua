@@ -26,11 +26,23 @@ Brassware.VERSION = 1
 local entries = {} -- id -> { id, title, icon, onClick, tooltip, shown }
 local listeners = {}
 
+-- Calls fn(...) with its error handed to the game's error handler, so it does not unwind into the caller. Other addons'
+-- code runs through it (a listener, a row's click or tooltip): their error must not leave ours half done.
+local function callGuarded(fn, ...)
+    local ok, err = pcall(fn, ...)
+    if not ok then
+        local handler = geterrorhandler and geterrorhandler()
+        if handler then handler(err) end
+    end
+end
+Brassware.callGuarded = callGuarded
+
 -- fn() after any change to the entries (Minimap.lua and Flyout.lua redraw).
 function Brassware.listen(fn) listeners[#listeners + 1] = fn end
 
+-- one listener's error must not unwind into the addon that registered (its login would stop half done)
 local function changed()
-    for _, fn in ipairs(listeners) do fn() end
+    for _, fn in ipairs(listeners) do callGuarded(fn) end
 end
 
 local function nonEmptyString(value) return type(value) == "string" and value ~= "" end

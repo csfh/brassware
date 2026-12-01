@@ -26,7 +26,7 @@ FIT = 0.97            # the subject must lie within this fraction of the mask's 
 ERODE, BLUR = 17, 3.0
 DARK = 72             # the background and its ground shadow are never brighter than this in any channel
 SMUDGE = 130          # brighter smudges of the shadow: red about equal to blue, green low
-ADDONS = ["almanac", "atelier", "brassware", "halo", "swatch", "tally", "toaster"]
+ADDONS = ["almanac", "atelier", "automaton", "brassware", "halo", "swatch", "tally", "tether", "toaster"]
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", ".."))
 
 

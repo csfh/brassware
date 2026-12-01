@@ -36,9 +36,7 @@ check(B.rowWidth(200) == 244, "a longer one makes the row wider: its text, and r
 check(B.rowWidth(900) == 268, "up to 268, so the flyout stays on the screen")
 check(B.layout(2, 3, 244).width == 244 + 16 and B.layout(2, 3, 244).height == B.layout(2, 3).height,
     "the window is as wide as the row, and no taller for it")
-check(B.layout(25, 0, 200).width == 2 * 200 + 6 + 16, "columns are as wide as the row too")
-local ex = B.rowOffset(21, nil, 200)
-check(ex == 8 + 200 + 6, "and the next column starts a row's width on")
+check(B.layout(25, 0, 200).width == 200 + 16 and B.layout(25, 0, 200).columns == 1, "a long list is still one column, as wide as the row")
 local _, _, ruleWidth = B.rulePoint(3, 200)
 check(ruleWidth == 200, "and the rule is as wide as the row")
 

@@ -68,14 +68,14 @@ check(rx == 8 and ry == 8 + 2 * 34 + 4 and rw == 158, "the rule runs the width o
 check(B.rulePoint(nil) == nil, "no boundary, no rule")
 
 local tall = B.layout(25)
-check(tall.columns == 2 and tall.width == 2 * 158 + 6 + 16 and tall.height == 16 * 34 + 16,
-    "twenty-five rows wrap into two columns of at most sixteen")
+check(tall.columns == 1 and tall.width == 158 + 16 and tall.height == 16 * 34 + 9 + 16 and tall.scrolls
+    and tall.contentHeight == 25 * 34 + 16, "twenty-five rows stay one column, sixteen rows tall, and scroll")
+check(B.layout(16).scrolls == false and B.layout(3, 3, nil, 100).height == 100, "sixteen fit; a smaller screen caps the height")
 local x17, y17 = B.rowOffset(17)
-local x16, y16 = B.rowOffset(16)
-check(x17 == 8 + 158 + 6 and y17 == 8 and x16 == 8 and y16 == 8 + 15 * 34, "the seventeenth row starts the second column")
-check(B.rulePoint(17) == nil, "a boundary at the top of a column needs no rule")
+check(x17 == 8 and y17 == 8 + 16 * 34, "the seventeenth row is below the sixteenth, in the same column")
+check(B.rulePoint(17) ~= nil, "a boundary anywhere has its rule")
 local _, yAfter = B.rowOffset(17, 17)
-check(yAfter == 8, "and no gap")
+check(yAfter == 8 + 16 * 34 + 9, "and the gap")
 
 --------------------------------------------------------------------------------
 -- What is found
@@ -168,8 +168,60 @@ check(W.count(clickOnly, "Click") == 1 and W.last(clickOnly, "Click")[1] == "Lef
     "and with neither, through the button's Click")
 children[#children] = nil
 children[#children] = nil
+-- a plain frame that is named like a button: a click does nothing and raises nothing
+local plain = button("PlainMinimapButton", rim("Interface\\Icons\\INV_Misc_Bag_01"))
+plain.scripts.OnClick = nil
+plain.Click = nil
+plain.HasScript = function() return false end
+plain.GetScript = function() error("Frames have no OnClick") end
+children[#children + 1] = plain
+local clicked = false
+for _, e in ipairs(B.others()) do if e.title == "Plain" then clicked = pcall(e.onClick, "LeftButton") end end
+check(clicked, "a click on a row of a frame with no click script raises nothing")
+children[#children] = nil
 
 check(#W.boot({}, addon).env.Brassware.others() == 0, "no minimap children and no library: nothing found, no error")
+
+-- a long list: one column, capped, and scrolled with the mouse wheel
+do
+    local many = {}
+    for i = 1, 25 do many[#many + 1] = button("Many" .. i .. "x_Minimap_x", rim("Interface\\Icons\\INV_Misc_Bag_01")) end
+    local long = W.boot({ children = many }, addon)
+    local LB = long.env.Brassware
+    LB.Register("halo", { title = "Halo", icon = "Interface\\AddOns\\Halo\\Media\\Halo", onClick = function() end })
+    long.login()
+    local rimLong = long.named("BrasswareMinimapButton")
+    rimLong.center = { 900, 700 }
+    rimLong.scripts.OnClick(rimLong, "LeftButton")
+    local win = long.named("BrasswareFlyout")
+    local size = W.last(win, "SetSize")
+    check(size[2] == 16 * 34 + 9 + 16, "26 rows: the window is sixteen rows and a rule tall, not 26")
+    check(win.scroll ~= nil and W.last(win.scroll, "SetScrollChild") ~= nil, "the rows are in a scroll frame")
+    local first = long.cells()[1]
+    check(first.parent == win.content, "a row is a child of the scrolled content")
+    check(win.thumb ~= nil and win.thumb.shown == true, "a thin bar shows that it scrolls")
+    win.scroll.scripts.OnMouseWheel(win.scroll, -1)
+    check(W.last(win.scroll, "SetVerticalScroll")[1] == 68, "wheel down moves two rows")
+    for _ = 1, 50 do win.scroll.scripts.OnMouseWheel(win.scroll, -1) end
+    local content = 26 * 34 + 9 + 16
+    check(W.last(win.scroll, "SetVerticalScroll")[1] == content - size[2], "and stops at the end of the list")
+    for _ = 1, 50 do win.scroll.scripts.OnMouseWheel(win.scroll, 1) end
+    check(W.last(win.scroll, "SetVerticalScroll")[1] == 0, "and back at the top")
+end
+
+-- a short list does not scroll
+do
+    local short = W.boot({ children = {} }, addon)
+    short.env.Brassware.Register("halo", { title = "Halo", icon = "Interface\\AddOns\\Halo\\Media\\Halo", onClick = function() end })
+    short.login()
+    local rimShort = short.named("BrasswareMinimapButton")
+    rimShort.center = { 900, 700 }
+    rimShort.scripts.OnClick(rimShort, "LeftButton")
+    local win = short.named("BrasswareFlyout")
+    check(win.thumb.shown == false, "a short list shows no scroll bar")
+    win.scroll.scripts.OnMouseWheel(win.scroll, -1)
+    check(W.last(win.scroll, "SetVerticalScroll")[1] == 0, "and the wheel does nothing")
+end
 
 --------------------------------------------------------------------------------
 -- The flyout: two groups and a rule
@@ -199,9 +251,9 @@ local size = W.last(flyout, "SetSize")
 check(size[1] == 174 and size[2] == 5 * 34 + 16 + 9, "the window is five rows and a rule tall")
 check(flyout.rule ~= nil and flyout.rule.shown == true, "the rule shows between the groups")
 local rulePoint = W.last(flyout.rule, "SetPoint")
-check(rulePoint[1] == "TOPLEFT" and rulePoint[4] == 8 and rulePoint[5] == -(8 + 2 * 34 + 4), "at the end of our group")
-check(W.last(cells[3], "SetPoint")[5] == -(8 + 2 * 34 + 9), "the first of the others is below the rule")
-check(W.last(cells[2], "SetPoint")[5] == -(8 + 34), "and ours are not moved")
+check(rulePoint[1] == "TOPLEFT" and rulePoint[4] == 2 and rulePoint[5] == -(2 + 2 * 34 + 4), "at the end of our group")
+check(W.last(cells[3], "SetPoint")[5] == -(2 + 2 * 34 + 9), "the first of the others is below the rule")
+check(W.last(cells[2], "SetPoint")[5] == -(2 + 34), "and ours are not moved")
 
 -- a click on someone else's row: the flyout is closed first, then their script runs
 mine.clicks = {}

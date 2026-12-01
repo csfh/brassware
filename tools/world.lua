@@ -25,6 +25,9 @@ function W.newObject(kind, parent)
             elseif name == "SetShown" then t.shown = a and true or false
             elseif name == "SetScript" then t.scripts[a] = b
             elseif name == "GetScript" then return t.scripts[a]
+            elseif name == "EnableMouse" then t.mouseOn = a
+            elseif name == "IsMouseEnabled" then return t.mouseOn ~= false
+            elseif name == "HasScript" then return t.scripts[a] ~= nil
             elseif name == "SetText" then t.text = a
             elseif name == "GetText" then return t.text
             elseif name == "GetWidth" then return t.width

@@ -11,7 +11,7 @@ set -uo pipefail
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 wow="$(cd "$here/../.." && pwd)"
 repos=("$@")
-[ ${#repos[@]} -gt 0 ] || repos=(almanac atelier brassware halo swatch tally toaster)
+[ ${#repos[@]} -gt 0 ] || repos=(almanac atelier automaton brassware halo swatch tally tether toaster)
 
 failed=0
 passed=0
@@ -41,6 +41,8 @@ if [ $# -eq 0 ]; then
         run "$here" lua5.1 "tests/$(basename "$test")"
     done
 fi
+
+run "$here" bash test_release.sh # (release.sh's zip: the folder name, what is left out)
 
 echo "$passed passed, $failed failed"
 [ "$failed" = 0 ]

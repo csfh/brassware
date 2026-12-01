@@ -1,6 +1,6 @@
 # Brassware
 
-Part of **Brassware**, our set of World of Warcraft addons (Almanac, Atelier, Halo, Swatch, Tally, Toaster). This is the
+Part of **Brassware**, our set of World of Warcraft addons (Almanac, Atelier, Automaton, Halo, Swatch, Tally, Tether, Toaster). This is the
 addon of the same name: **one minimap button for all of them.**
 
 Each of our addons has its own round minimap button. With Brassware installed they stop drawing those on the minimap's
@@ -11,11 +11,12 @@ button, and hovering it shows the addon's own tooltip. Without Brassware nothing
 - **Other addons' buttons are listed too, and taken off the rim.** Under our addons the flyout draws a rule and then a
   row for every other addon that has a button on the minimap, by name. A row shows the button's own icon, and a click
   on it runs the button's own click handler (left or right as you clicked; a button with its own tooltip function shows
-  it). The list is read each time it opens, so a button an addon makes late is there the next time. More than sixteen
-  rows wrap into columns. The rows are as wide as the longest name needs (158 to 268 pixels; a longer name is cut
+  it). The list is read each time it opens, so a button an addon makes late is there the next time. The list is one column of
+  at most sixteen rows (less on a small screen); a longer one scrolls with the mouse wheel, and a thin bar at its edge
+  shows where you are. The rows are as wide as the longest name needs (158 to 268 pixels; a longer name is cut
   short with an ellipsis). The icons are 28 pixels in the list and 26 on the rim button (40 pixels across).
-  While the Brassware button is on the screen, those other buttons are moved under a hidden frame so they are not drawn
-  twice. Only the parent changes: the button keeps its shown flag and its place, so its addon's own "hide the minimap
+  While the Brassware button is on the screen, those other buttons are moved under a see-through frame (alpha 0, their mouse off) so they are not drawn
+  or clicked twice. Only the parent changes: the button keeps its shown flag and its place, so its addon's own "hide the minimap
   icon" switch still works (a button its addon hides leaves the list), and it goes back where it was when Brassware's
   button is hidden, when none of our addons is registered, on `/brassware rim`, or when Brassware is removed. Only real
   buttons are moved (a button-type frame about rim-button size with a click script); anything else is listed and left
@@ -87,16 +88,18 @@ magenta ring), crops so the subject fills the mask, and writes an uncompressed 3
 `python3 scripts/tools/make_icons.py [addon ...]`.
 
 Offline checks, run from anywhere with `lua5.1`: `tools/test_brassware.lua` (the registry, the layout, the button and
-the flyout against a stub game; `tools/world.lua` is the stub) and `scripts/tests/test_addons.lua` (loads each of the six
+the flyout against a stub game; `tools/world.lua` is the stub) and `scripts/tests/test_addons.lua` (loads each of the eight
 addons' real `Minimap.lua` and checks what they do with a Brassware that takes, refuses or is missing) and
 `tools/test_discover.lua` (the other addons' buttons: what is found and filtered, the two groups and the rule, the
 columns) and `tools/test_tuck.lua` (taking them off the rim and giving them back), `tools/test_names.lua` (the names) and `tools/test_width.lua` (how wide the flyout is). None can show how it looks in the game, or that the client's real buttons, and the addons that own them, behave like the stubs.
+
+Lint, from the repository root: `luacheck --std lua51 src/` (the settings are in `.luacheckrc`).
 
 ## Installing
 
 For the Forever client (interface 16001). Download `Brassware-<version>.zip` from the
 [latest release](https://github.com/csfh/brassware/releases/latest) and unzip it into the game's `Interface/AddOns` folder (the zip
-holds the `Brassware` folder). Or, from a checkout, copy `src` into `Interface/AddOns` and name the copy `Brassware`.
+holds the `Brassware` folder). Or, from a checkout, copy `src/Brassware.toc`, `src/*.lua` and `src/Media` into `Interface/AddOns/Brassware` (leave out `src/Art`, the 2 MB source painting, as the zip does).
 
 ## Licence
 
@@ -106,7 +109,7 @@ MIT, see [LICENSE](LICENSE).
 
 | | |
 | --- | --- |
-| `src/` | the Brassware addon (copy it into `Interface/AddOns` as `Brassware`, or take the zip from the latest release) |
+| `src/` | the Brassware addon (copy it into `Interface/AddOns` as `Brassware` without `Art/`, or take the zip from the latest release) |
 | `tools/` | its offline tests |
 | `scripts/` | what serves all the Brassware addons: the test runner, the release script, the cross-addon tests and the icon builder ([`scripts/README.md`](scripts/README.md)) |
 | `site/` | the source of [brassware.csfh.dev](https://brassware.csfh.dev) and its deploy script ([`site/README.md`](site/README.md)) |

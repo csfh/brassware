@@ -1,7 +1,7 @@
 -- The minimap buttons of addons that are not ours: Brassware.others() finds them so the flyout can list them under our
 -- own entries (Flyout.lua). Listing touches nothing of theirs: a row copies the button's icon and, when clicked, runs
 -- the button's own click script. The one place this file changes another addon's frame is tucking (below): it moves a
--- button under a hidden frame, and hooks that button's SetParent to keep it there.
+-- button under a see-through frame (shown, alpha 0, its mouse off), and hooks that button's SetParent to keep it there.
 --
 -- Two sources, looked at every time the flyout opens (buttons are made at any point after login):
 --   * LibDBIcon-1.0, when some addon carries it: its list of buttons, which needs no guessing;
@@ -14,7 +14,8 @@
 -- name), else the label its LibDBIcon data object carries, else its name pulled apart into words.
 --
 -- Once the flyout lists them, the originals on the rim can go (Brassware.tuck, below, which Minimap.lua calls while
--- Brassware's own button is on the screen): a real, small button with a click script is moved under a hidden frame.
+-- Brassware's own button is on the screen): a real, small button with a click script is moved under a see-through frame (shown, not hidden: a menu its addon opens from it
+-- needs a visible owner; the button's own mouse is turned off, and given back).
 -- Moving the parent is all that is done: the button keeps its shown flag and its anchors, so its addon's own Show and
 -- Hide still mean what they did, and it goes back where it was. Anything that is not clearly a rim button stays.
 --
@@ -43,7 +44,7 @@ local MIN_SIZE, MAX_SIZE = 8, 64 -- a rim button is about 31 wide: anything else
 local MAX_FIGHTS, FIGHT_WINDOW = 10, 1 -- more moves than this in this many seconds and the button is let go
 
 local active = false -- tucking is on
-local holder         -- the hidden frame tucked buttons sit under
+local holder         -- the shown, see-through (alpha 0) frame tucked buttons sit under
 local moving = false -- we are the one moving a button: its hook is to stay out of it
 local tucked = {}    -- button -> { parent, level, strata, name, title, fights, since }
 local released = {}  -- buttons left alone for good: let go, or unmovable
@@ -210,19 +211,30 @@ local function iconOf(button)
 end
 
 -- A click on the row does what a click on the button does: its own script, as the game would have run it.
+-- (a plain Frame has no OnClick script and no Click method: asking would raise, so it is asked first, and a script is
+-- looked for in the order a click would reach it.)
+local function scriptOf(button, name)
+    if not button.GetScript then return nil end
+    if button.HasScript and not button:HasScript(name) then return nil end
+    local ok, script = pcall(button.GetScript, button, name)
+    return ok and script or nil
+end
+
 local function clickOf(button)
     return function(mouseButton)
-        local onClick = button:GetScript("OnClick")
+        local onClick = scriptOf(button, "OnClick")
         if onClick then
-            onClick(button, mouseButton, false)
+            Brassware.callGuarded(onClick, button, mouseButton, false)
             return
         end
-        local onMouseUp = button:GetScript("OnMouseUp")
-        if onMouseUp then
-            onMouseUp(button, mouseButton)
-            return
+        for _, name in ipairs({ "OnMouseUp", "OnMouseDown" }) do
+            local script = scriptOf(button, name)
+            if script then
+                Brassware.callGuarded(script, button, mouseButton)
+                return
+            end
         end
-        button:Click(mouseButton)
+        if button.Click then button:Click(mouseButton) end
     end
 end
 
@@ -259,7 +271,7 @@ function Brassware.others()
 
     if Minimap and Minimap.GetChildren then
         for _, child in ipairs({ Minimap:GetChildren() }) do
-            local name = type(child) == "table" and nameOf(child)
+            local name = type(child) == "table" and not (child.IsForbidden and child:IsForbidden()) and nameOf(child)
             if name and looksLikeButton(name) then add(child, name) end
         end
     end
@@ -290,6 +302,7 @@ local function untuck(button)
     if not record then return end
     tucked[button] = nil
     button:SetParent(record.parent or Minimap)
+    if record.mouse ~= nil and button.EnableMouse then button:EnableMouse(record.mouse) end
     button:SetFrameStrata(record.strata)
     button:SetFrameLevel(record.level)
 end
@@ -300,7 +313,7 @@ local function release(button)
     untuck(button)
 end
 
--- Its addon moves a tucked button: it goes straight back under the hidden frame, and when it is given back it goes
+-- Its addon moves a tucked button: it goes straight back under the holder, and when it is given back it goes
 -- where the addon last put it.
 local function guard(button)
     if guarded[button] then return end
@@ -325,11 +338,15 @@ end
 local function tuck(entry)
     local button = entry.frame
     if tucked[button] or not hooksecurefunc or not tuckable(button) then return end
+    -- The holder is SHOWN and see-through, not hidden: a menu an addon opens from its tucked button (the game's menu
+    -- closes itself when its owner is not visible) must have a visible owner. The buttons cannot be clicked there.
     holder = holder or CreateFrame("Frame", nil, UIParent)
-    holder:Hide()
+    holder:SetAlpha(0)
+    holder:Show()
     local record = {
         parent = button:GetParent(), level = button:GetFrameLevel(), strata = button:GetFrameStrata(),
         name = entry.name, title = entry.title, fights = 0, since = 0,
+        mouse = button.IsMouseEnabled and (button:IsMouseEnabled() and true or false) or nil,
     }
     guard(button)
     button:SetParent(holder)
@@ -337,6 +354,7 @@ local function tuck(entry)
         released[button] = true -- its addon keeps it where it is (it has made SetParent do nothing): leave it
         return
     end
+    if button.EnableMouse then button:EnableMouse(false) end
     tucked[button] = record
 end
 

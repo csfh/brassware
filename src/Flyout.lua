@@ -1,8 +1,9 @@
 -- Brassware's flyout: the small list that opens from the minimap button, one row for each registered addon
 -- (Brassware.lua) with its round icon and its name, then a rule, then a row for every other minimap button the game
 -- has (Discover.lua); each group by name. Left or right click on a row reaches that addon's own handler, just as on
--- its own rim button; hovering a row shows the addon's own tooltip. A list longer than sixteen rows wraps into
--- columns, and the rows are as wide as the longest name needs (158 to 268 pixels).
+-- its own rim button; hovering a row shows the addon's own tooltip. It is one column: a list longer than sixteen rows
+-- (or than the screen has room for) scrolls with the mouse wheel, a thin bar at its edge showing where it is. The rows
+-- are as wide as the longest name needs (158 to 268 pixels).
 --
 -- It closes when a row is clicked (before the addon's handler runs, so the window the addon opens is not covered), on
 -- Escape, when the Brassware button is clicked again, and a moment after the pointer has been over it and left.
@@ -21,60 +22,56 @@ local PAD = 8
 local LIST_WIDTH = 158 -- a row's least width: room for the icon and a short title
 local MAX_LIST_WIDTH = 268 -- and its most: a longer title is cut short with an ellipsis, so the flyout stays on screen
 local ROW_EDGES = 44  -- what a row needs beside its title: the icon, the gap after it and the edges
-local MAX_ROWS = 16   -- rows in a column before the list wraps into the next
-local COLUMN_GAP = 6
+local MAX_ROWS = 16   -- rows in view before the list scrolls
 local RULE = 9        -- the height the rule between the two groups takes
 local ICON = 28
 local AWAY = 0.8      -- seconds with the pointer off the flyout and its button before it closes
+local INSET = 6       -- the scrolling area is this far inside the window, clear of its border
+local SCREEN_SHARE = 0.8 -- the most of the screen's height the flyout takes
 
 -- Rows are numbered 1 up: ours first (`count` of them), then the others (`other`). `boundary` is the number of the
--- first of the others when both groups exist, or nil: the rule goes just above it, unless it begins a column, where
--- the column break does the same job.
-local function ruleInColumn(boundary)
-    return boundary ~= nil and (boundary - 1) % MAX_ROWS > 0
-end
+-- first of the others when both groups exist, or nil: the rule goes just above it.
 
 -- How wide a row is for the widest title in it (in pixels): the title and its edges, but not under 158 or over 268.
 function Brassware.rowWidth(titleWidth)
     return math.min(MAX_LIST_WIDTH, math.max(LIST_WIDTH, math.ceil(titleWidth or 0) + ROW_EDGES))
 end
 
--- How big the flyout is for this many rows of ours and of the others, each `rowWidth` wide.
-function Brassware.layout(count, other, rowWidth)
+-- How big the flyout is for this many rows of ours and of the others, each `rowWidth` wide: one column, as tall as the
+-- rows need but not over `maxHeight` (sixteen rows and a rule by default); `scrolls` says it is cut short, and
+-- `contentHeight` is what the rows need.
+function Brassware.layout(count, other, rowWidth, maxHeight)
     rowWidth = rowWidth or LIST_WIDTH
     count, other = math.max(0, count or 0), math.max(0, other or 0)
     local total = math.max(1, count + other)
-    local boundary = (count > 0 and other > 0) and (count + 1) or nil
-    local columns = math.ceil(total / MAX_ROWS)
-    local tallest = 0
-    for column = 1, columns do
-        local first, last = (column - 1) * MAX_ROWS + 1, math.min(column * MAX_ROWS, total)
-        local height = (last - first + 1) * ROW
-        if ruleInColumn(boundary) and boundary > first and boundary <= last then height = height + RULE end
-        tallest = math.max(tallest, height)
-    end
+    local gap = (count > 0 and other > 0) and RULE or 0
+    local contentHeight = total * ROW + gap + 2 * PAD
+    maxHeight = maxHeight or (MAX_ROWS * ROW + RULE + 2 * PAD)
     return {
-        rows = total, columns = columns,
-        width = columns * rowWidth + (columns - 1) * COLUMN_GAP + 2 * PAD, height = tallest + 2 * PAD,
+        rows = total, columns = 1, width = rowWidth + 2 * PAD, contentHeight = contentHeight,
+        height = math.min(contentHeight, maxHeight), scrolls = contentHeight > maxHeight,
     }
 end
 
--- Where row i (1-based) starts from the flyout's top left: x right, y down (positive numbers).
-function Brassware.rowOffset(i, boundary, rowWidth)
-    local column, inColumn = math.floor((i - 1) / MAX_ROWS), (i - 1) % MAX_ROWS
-    local y = PAD + inColumn * ROW
-    if ruleInColumn(boundary) and i >= boundary and column == math.floor((boundary - 1) / MAX_ROWS) then
-        y = y + RULE
-    end
-    return PAD + column * ((rowWidth or LIST_WIDTH) + COLUMN_GAP), y
+-- Where row i (1-based) starts from the top left of the list's content: x right, y down (positive numbers).
+function Brassware.rowOffset(i, boundary)
+    local y = PAD + (i - 1) * ROW
+    if boundary ~= nil and i >= boundary then y = y + RULE end
+    return PAD, y
 end
 
 -- Where the rule goes (x, y, width) for this boundary, or nil when there is none: in the middle of the gap under the
 -- last row of ours.
 function Brassware.rulePoint(boundary, rowWidth)
-    if not ruleInColumn(boundary) then return nil end
-    local x, y = Brassware.rowOffset(boundary - 1, nil, rowWidth)
+    if boundary == nil then return nil end
+    local x, y = Brassware.rowOffset(boundary - 1, nil)
     return x, y + ROW + math.floor(RULE / 2), rowWidth or LIST_WIDTH
+end
+
+-- How far the list may scroll (pixels) when `view` of its `content` height is showing, and where the scroll bar's thumb
+-- goes: its top as a share of the track and its height as one.
+function Brassware.scrollRange(content, view)
+    return math.max(0, (content or 0) - (view or 0))
 end
 
 -- Which corner of the flyout meets which corner of the button, from where the button is on the screen (its centre
@@ -100,11 +97,33 @@ local function fillTooltip(row)
     tipOwner = row
     GameTooltip:SetOwner(row, tipSide)
     if entry.tooltip then
-        entry.tooltip(GameTooltip)
+        Brassware.callGuarded(entry.tooltip, GameTooltip)
     else
         GameTooltip:SetText(entry.title)
     end
     GameTooltip:Show()
+end
+
+-- The scroll position, kept inside what the content allows, and the thumb that shows it.
+local function setScroll(value)
+    if not (window and window.scroll) then return end
+    local view = window.scroll.viewHeight or 0
+    local max = Brassware.scrollRange(window.contentHeight, view)
+    value = math.min(max, math.max(0, value or 0))
+    window.scroll:SetVerticalScroll(value)
+    window.scroll.offset = value
+    local thumb = window.thumb
+    if not thumb then return end
+    if max <= 0 or view <= 0 then
+        thumb:Hide()
+        return
+    end
+    local track = view
+    local height = math.max(20, math.floor(track * view / (view + max)))
+    thumb:SetHeight(height)
+    thumb:ClearAllPoints()
+    thumb:SetPoint("TOPRIGHT", window, "TOPRIGHT", -2, -(INSET + math.floor((track - height) * value / max)))
+    thumb:Show()
 end
 
 local function newRow(parent, index)
@@ -141,7 +160,7 @@ local function newRow(parent, index)
         if tipOwner then GameTooltip:Hide() end
         tipOwner = nil
         window:Hide() -- first: the window the addon opens must not sit under this one
-        if entry then entry.onClick(mouseButton) end
+        if entry then Brassware.callGuarded(entry.onClick, mouseButton) end
     end)
     row:SetScript("OnEnter", fillTooltip)
     row:SetScript("OnLeave", function(self)
@@ -170,7 +189,7 @@ local function refresh()
     for i, entry in ipairs(list) do
         local row = rows[i]
         if not row then
-            row = newRow(window, i)
+            row = newRow(window.content, i)
             rows[i] = row
         end
         row.entry = entry
@@ -179,8 +198,15 @@ local function refresh()
         widest = math.max(widest, measure(row.label) or 0)
     end
     local rowWidth = Brassware.rowWidth(widest)
-    local size = Brassware.layout(#ours, #others, rowWidth)
+    -- not taller than the screen has room for (the list scrolls instead)
+    local screen = UIParent and UIParent.GetHeight and UIParent:GetHeight()
+    local maxHeight = type(screen) == "number" and screen > 0 and math.floor(screen * SCREEN_SHARE) or nil
+    if maxHeight then maxHeight = math.min(maxHeight, MAX_ROWS * ROW + RULE + 2 * PAD) end
+    local size = Brassware.layout(#ours, #others, rowWidth, maxHeight)
     window:SetSize(size.width, size.height)
+    window.contentHeight = size.contentHeight - 2 * INSET -- (what the scrolling area holds)
+    window.scroll.viewHeight = size.height - 2 * INSET
+    window.content:SetSize(size.width - 2 * INSET, size.contentHeight - 2 * INSET)
     for i, entry in ipairs(list) do
         local row = rows[i]
         row:SetSize(rowWidth, ROW)
@@ -194,9 +220,9 @@ local function refresh()
                 row.icon:SetTexCoord(0, 1, 0, 1) -- the row may have shown a cropped icon before
             end
         end
-        local x, y = Brassware.rowOffset(i, boundary, rowWidth)
+        local x, y = Brassware.rowOffset(i, boundary)
         row:ClearAllPoints()
-        row:SetPoint("TOPLEFT", window, "TOPLEFT", x, -y)
+        row:SetPoint("TOPLEFT", window.content, "TOPLEFT", x - INSET, -(y - INSET))
         row:Show()
     end
     for i = #list + 1, #rows do
@@ -206,12 +232,13 @@ local function refresh()
     local ruleX, ruleY, ruleWidth = Brassware.rulePoint(boundary, rowWidth)
     if ruleX then
         window.rule:ClearAllPoints()
-        window.rule:SetPoint("TOPLEFT", window, "TOPLEFT", ruleX, -ruleY)
+        window.rule:SetPoint("TOPLEFT", window.content, "TOPLEFT", ruleX - INSET, -(ruleY - INSET))
         window.rule:SetSize(ruleWidth, 1)
         window.rule:Show()
     else
         window.rule:Hide()
     end
+    setScroll(window.scroll.offset or 0) -- (kept in range: the list may have got shorter)
     return #list
 end
 
@@ -228,8 +255,25 @@ local function create()
     window:SetBackdropBorderColor(0.7, 0.6, 0.35, 1)
     if UISpecialFrames then table.insert(UISpecialFrames, "BrasswareFlyout") end -- Escape closes it (named frames only)
 
+    -- The rows sit in a scrolling area inside the window; the mouse wheel moves it, a thin bar at the edge shows where it is.
+    window.scroll = CreateFrame("ScrollFrame", nil, window)
+    window.scroll:SetPoint("TOPLEFT", window, "TOPLEFT", INSET, -INSET)
+    window.scroll:SetPoint("BOTTOMRIGHT", window, "BOTTOMRIGHT", -INSET, INSET)
+    window.content = CreateFrame("Frame", nil, window.scroll)
+    window.content:SetSize(1, 1)
+    window.scroll:SetScrollChild(window.content)
+    window.thumb = window:CreateTexture(nil, "OVERLAY")
+    window.thumb:SetWidth(3)
+    window.thumb:SetColorTexture(0.7, 0.6, 0.35, 0.7)
+    window.thumb:Hide()
+    local function wheel(_, delta) setScroll((window.scroll.offset or 0) - (delta or 0) * ROW * 2) end
+    window.scroll:EnableMouseWheel(true)
+    window.scroll:SetScript("OnMouseWheel", wheel)
+    window:EnableMouseWheel(true)
+    window:SetScript("OnMouseWheel", wheel)
+
     -- The rule between our addons and the others (placed in refresh).
-    window.rule = window:CreateTexture(nil, "ARTWORK")
+    window.rule = window.content:CreateTexture(nil, "ARTWORK")
     window.rule:SetColorTexture(0.7, 0.6, 0.35, 0.6)
     window.rule:Hide()
 
@@ -270,6 +314,7 @@ function Brassware.toggleFlyout(anchor)
         window:Hide()
         return
     end
+    window.scroll.offset = 0 -- opens at the top
     Brassware.collect() -- a button that has appeared or been shown since the last look leaves the rim as it is listed
     if refresh() == 0 then return end
     anchorButton = anchor

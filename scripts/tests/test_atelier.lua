@@ -102,7 +102,7 @@ is(table.concat(labels, ","), "Tally: Experience,Tally: Reputation,Tally: Honor,
 local WANT = {
     ["sample.xp"] = { label = "XP \194\183 LV 12", fill = "xp", value = 0.24 },
     ["sample.reputation"] = { label = "REP \194\183 Stormwind \194\183 Friendly", fill = "reputation" },
-    ["sample.honor"] = { label = "HONOR \194\183 LV 3", fill = "honor", value = 0.4 },
+    ["sample.honor"] = { label = "HONOR", fill = "honor", value = 0.5 },
     ["sample.gold"] = { label = "GOLD/HR", fill = "gold", value = 0.3 },
 }
 for _, template in ipairs(ns.Templates.list) do
