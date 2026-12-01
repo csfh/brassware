@@ -152,10 +152,10 @@ local SPECS = {
         name = "Toaster", path = "toaster/src/Minimap.lua", icon = "Interface\\AddOns\\Toaster\\Media\\Toaster",
         make = function(hits)
             local ns = { openSettings = function() hits.left = (hits.left or 0) + 1 end }
-            return ns, { ToastMixDB = {}, ToastMix = { dismiss = function() hits.right = (hits.right or 0) + 1 end } }, ns
+            return ns, { ToasterDB = {}, ToastMix = { dismiss = function() hits.right = (hits.right or 0) + 1 end } }, ns
         end,
-        savedHidden = function(globals) globals.ToastMixDB = { minimap = { hide = true, angle = 33 } } end,
-        angleOf = function(globals) return globals.ToastMixDB.minimap and globals.ToastMixDB.minimap.angle end,
+        savedHidden = function(globals) globals.ToasterDB = { minimap = { hide = true, angle = 33 } } end,
+        angleOf = function(globals) return globals.ToasterDB.minimap and globals.ToasterDB.minimap.angle end,
         switch = function(_, api, on) api.setMinimapButtonShown(on) end,
         shownNow = function(_, api) return api.isMinimapButtonShown() end,
         login = function(_, api) api.createMinimapButton() end, -- (Core.lua calls it at PLAYER_LOGIN)
