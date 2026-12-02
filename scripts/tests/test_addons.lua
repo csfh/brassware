@@ -20,6 +20,21 @@ local function check(ok, what)
     if ok then passed = passed + 1 else failed = failed + 1; print("FAIL: " .. what) end
 end
 
+-- Swatch's tokens and Views (UI.lua, UIKit.lua, View*.lua, in its toc's order), loaded into an addon's world first, as
+-- the game would for an addon that depends on Swatch (`views = true` below): its Minimap.lua is then a few lines of
+-- Swatch.Views.MinimapButton, and this test checks the View does what the addon's own button did.
+local function loadSwatchViews(env)
+    local ns = { registered = {} }
+    for line in io.lines(repo .. "/swatch/src/Swatch.toc") do
+        local file = line:match("^([%w_]+%.lua)%s*$")
+        if file and (file == "UI.lua" or file == "UIKit.lua" or file:find("^View")) then
+            local chunk = assert(loadfile(repo .. "/swatch/src/" .. file))
+            setfenv(chunk, env)
+            chunk("Swatch", ns)
+        end
+    end
+end
+
 --------------------------------------------------------------------------------
 -- What each addon's Minimap.lua needs around it, and how to drive it
 --------------------------------------------------------------------------------
@@ -83,9 +98,9 @@ local SPECS = {
             globals.GarrisonDB = { minimap = {} }
             local ns = { openSettings = function() hits.left = (hits.left or 0) + 1 end }
             ns.db = function() return globals.GarrisonDB end
-            ns.DEFAULTS = { minimap = { angle = 20 } } -- (Garrison.lua's defaults, which Minimap.lua falls back on)
             return ns, { GarrisonDB = globals.GarrisonDB }, ns
         end,
+        views = true, -- (Swatch.Views.MinimapButton; its place to start from is the token MinimapAngleGarrison)
         savedHidden = function(globals) globals.GarrisonDB = { minimap = { hide = true, angle = 33 } } end,
         angleOf = function(globals) return globals.GarrisonDB.minimap.angle end,
         switch = function(_, api, on) api.setMinimapButtonShown(on) end,
@@ -210,6 +225,7 @@ local function load(spec, mode, hidden)
     local env = {
         type = type, pairs = pairs, ipairs = ipairs, pcall = pcall, tostring = tostring, tonumber = tonumber,
         string = string, math = math, table = table, select = select, setmetatable = setmetatable, rawget = rawget,
+        error = error, unpack = unpack, next = next, STANDARD_TEXT_FONT = "Fonts\\FRIZQT__.TTF",
         UIParent = W.newObject("uiparent"), UISpecialFrames = {},
         CreateFrame = function(kind, name, parent, template)
             local frame = W.newObject(kind, parent)
@@ -231,6 +247,7 @@ local function load(spec, mode, hidden)
         fake = fakeBrassware(mode ~= "refused")
         env.Brassware = fake
     end
+    if spec.views then loadSwatchViews(env) end
     local chunk = assert(loadfile(repo .. "/" .. spec.path))
     setfenv(chunk, env)
     chunk(spec.name, ns)
@@ -384,6 +401,7 @@ do
     local env = {
         type = type, pairs = pairs, ipairs = ipairs, pcall = pcall, tostring = tostring, tonumber = tonumber,
         string = string, math = math, table = table, select = select, setmetatable = setmetatable, rawget = rawget,
+        error = error, unpack = unpack, next = next, STANDARD_TEXT_FONT = "Fonts\\FRIZQT__.TTF",
         UIParent = W.newObject("uiparent"), UISpecialFrames = {},
         CreateFrame = function(kind, name, parent, template)
             local frame = W.newObject(kind, parent)
@@ -400,6 +418,7 @@ do
     env.Minimap.center = { 100, 100 }
     env.Minimap.GetEffectiveScale = function() return 1 end
     env._G = env
+    loadSwatchViews(env) -- (Swatch loads before the addons that depend on it)
 
     for _, spec in ipairs(SPECS) do
         local h = {}

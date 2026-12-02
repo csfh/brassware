@@ -57,7 +57,14 @@ local env = { type = type, pairs = pairs, ipairs = ipairs, tostring = tostring, 
     unpack = unpack, LibStub = function() return LSM end }
 env._G = env
 local ns = {}
-for _, file in ipairs({ "Swatch.lua", "UI.lua", "UIKit.lua" }) do
+-- Swatch.lua (what it registers), then the tokens, their helpers and the Views, in the toc's order
+local swatchFiles = { "Swatch.lua" }
+for line in io.lines(repo .. "/swatch/src/Swatch.toc") do
+    local file = line:match("^([%w_]+%.lua)%s*$")
+    if file and (file == "UI.lua" or file == "UIKit.lua" or file:find("^View")) then swatchFiles[#swatchFiles + 1] = file end
+end
+check(#swatchFiles >= 7, "Swatch's toc lists the tokens, the helpers and the Views (" .. #swatchFiles .. " files)")
+for _, file in ipairs(swatchFiles) do
     local chunk = assert(loadfile(repo .. "/swatch/src/" .. file))
     setfenv(chunk, env)
     chunk("Swatch", ns)
@@ -96,7 +103,7 @@ local function escape(text) return (text:gsub("[%^%$%(%)%%%.%[%]%*%+%-%?]", "%%%
 
 -- A string a helper is given: is it a token, by its full name or by a short one under any prefix the helpers try?
 local PREFIXES = { "", "Type", "Font", "FontSize", "Outline", "Leading", "ShadowText", "Text", "Backdrop", "Edge",
-    "Texture", "Shadow" }
+    "Texture", "Shadow", "Slider" }
 local function isTokenName(name)
     for _, prefix in ipairs(PREFIXES) do
         if rawget(store, prefix .. name) ~= nil then return true end
@@ -104,9 +111,50 @@ local function isTokenName(name)
     return false
 end
 local TAKES_NAMES = { Font = true, FontObject = true, Backdrop = true, Shadow = true, Media = true, FontFile = true,
-    RGBA = true, RGB = true, Hex = true, Wrap = true, Alpha = true, Mix = true, Color = true, Has = false }
+    RGBA = true, RGB = true, Hex = true, Wrap = true, Alpha = true, Mix = true, Color = true, Ground = true, Edge = true,
+    Format = true, Has = false }
 -- raw values the helpers take as they are, besides token names (UI.Font's outline flags and alignments)
 local RAW = { OUTLINE = true, THICKOUTLINE = true, MONOCHROME = true, LEFT = true, RIGHT = true, CENTER = true }
+
+-- 3 and 4 for one file: what it reads through any of `names` (the names Swatch.UI goes by there) is there, the names it
+-- gives the helpers are tokens, and it writes nothing
+local function uses(text, names, where)
+    for name in pairs(names) do
+        local p = "%f[%w_.]" .. escape(name)
+        -- 3. what it reads is there
+        for key in text:gmatch(p .. "%.(%u[%w]*)") do
+            check(rawget(store, key) ~= nil, ("%s reads Swatch.UI.%s, which is not there"):format(where, key))
+        end
+        -- and the names it gives the helpers as strings
+        for helperName, args in text:gmatch(p .. "%.(%u[%w]*)(%b())") do
+            if TAKES_NAMES[helperName] then
+                local words = {}
+                for word in args:gmatch('"([%w]+)"') do words[#words + 1] = word end
+                -- (UI.Wrap's first argument is the text: only its colour is a name)
+                if helperName == "Wrap" then words = { words[#words] } end
+                for _, word in ipairs(words) do
+                    check(RAW[word] or isTokenName(word),
+                        ("%s gives Swatch.UI.%s the name %q, which is no token"):format(where, helperName, word))
+                end
+            end
+        end
+        -- a token is a read-only face: unpack, # and pairs see nothing in it (UI.RGBA reads a colour)
+        for key in text:gmatch("unpack%s*%(%s*" .. escape(name) .. "%.(%u[%w]*)") do
+            check(false, ("%s unpacks Swatch.UI.%s, which reads as empty: use Swatch.UI.RGBA"):format(where, key))
+        end
+        -- 4. it writes nothing: not a token, not into one, not by [ ]
+        for key in text:gmatch(p .. "%.(%u[%w]*)%s*=[^=]") do
+            check(false, ("%s writes Swatch.UI.%s (it is read-only)"):format(where, key))
+        end
+        -- (only a chain of fields between the token and the =: a comparison or a call is no write)
+        for key in text:gmatch(p .. "%.(%u[%w]*)[%.%[][%w_%.%[%]\"']-%s*=[^=]") do
+            check(false, ("%s writes into Swatch.UI.%s (it is read-only)"):format(where, key))
+        end
+        if text:find(p .. "%s*%[[^\n%]]*%]%s*=[^=]") then
+            check(false, ("%s writes to Swatch.UI by [ ] (it is read-only)"):format(where))
+        end
+    end
+end
 
 local users = 0
 for _, addon in ipairs(listing(repo)) do
@@ -116,9 +164,9 @@ for _, addon in ipairs(listing(repo)) do
         for _, path in ipairs(files) do texts[path] = read(path) or "" end
         -- the names Swatch.UI goes by in this addon: Swatch.UI itself, and whatever is set to it (local UI = Swatch.UI,
         -- ns.UI = Swatch and Swatch.UI, local a, UI = x, Swatch.UI, _G.Swatch.UI ...), in any of its files
-        local names, uses = { ["Swatch.UI"] = true }, false
+        local names, using = { ["Swatch.UI"] = true }, false
         for _, text in pairs(texts) do
-            if text:find("Swatch%.UI") then uses = true end
+            if text:find("Swatch%.UI") then using = true end
             for line in text:gmatch("[^\n]+") do
                 if line:find("Swatch%.UI") and line:find("=") then
                     local left = line:match("^%s*local%s+(.-)%s*=") or line:match("^%s*([%w_%.]+)%s*=")
@@ -128,7 +176,7 @@ for _, addon in ipairs(listing(repo)) do
                 end
             end
         end
-        if uses then
+        if using then
             users = users + 1
             -- 2. the toc declares the dependency
             local tocText = ""
@@ -137,44 +185,17 @@ for _, addon in ipairs(listing(repo)) do
             end
             local deps = tocText:match("\n## Dependencies:([^\n]*)") or tocText:match("\n## RequiredDeps:([^\n]*)") or ""
             check(deps:find("%f[%w]Swatch%f[%W]") ~= nil, addon .. " uses Swatch.UI, so its toc declares ## Dependencies: Swatch")
-            for path, text in pairs(texts) do
-                local where = path:sub(#repo + 2)
-                for name in pairs(names) do
-                    local p = "%f[%w_.]" .. escape(name)
-                    -- 3. what it reads is there
-                    for key in text:gmatch(p .. "%.(%u[%w]*)") do
-                        check(rawget(store, key) ~= nil, ("%s reads Swatch.UI.%s, which is not there"):format(where, key))
-                    end
-                    -- and the names it gives the helpers as strings
-                    for helperName, args in text:gmatch(p .. "%.(%u[%w]*)(%b())") do
-                        if TAKES_NAMES[helperName] then
-                            local words = {}
-                            for word in args:gmatch('"([%w]+)"') do words[#words + 1] = word end
-                            -- (UI.Wrap's first argument is the text: only its colour is a name)
-                            if helperName == "Wrap" then words = { words[#words] } end
-                            for _, word in ipairs(words) do
-                                check(RAW[word] or isTokenName(word),
-                                    ("%s gives Swatch.UI.%s the name %q, which is no token"):format(where, helperName, word))
-                            end
-                        end
-                    end
-                    -- a token is a read-only face: unpack, # and pairs see nothing in it (UI.RGBA reads a colour)
-                    for key in text:gmatch("unpack%s*%(%s*" .. escape(name) .. "%.(%u[%w]*)") do
-                        check(false, ("%s unpacks Swatch.UI.%s, which reads as empty: use Swatch.UI.RGBA"):format(where, key))
-                    end
-                    -- 4. it writes nothing: not a token, not into one, not by [ ]
-                    for key in text:gmatch(p .. "%.(%u[%w]*)%s*=[^=]") do
-                        check(false, ("%s writes Swatch.UI.%s (it is read-only)"):format(where, key))
-                    end
-                    for key in text:gmatch(p .. "%.(%u[%w]*)[%.%[][^\n=]-%s=[^=]") do
-                        check(false, ("%s writes into Swatch.UI.%s (it is read-only)"):format(where, key))
-                    end
-                    if text:find(p .. "%s*%[[^\n%]]*%]%s*=[^=]") then
-                        check(false, ("%s writes to Swatch.UI by [ ] (it is read-only)"):format(where))
-                    end
-                end
-            end
+            for path, text in pairs(texts) do uses(text, names, path:sub(#repo + 2)) end
         end
+    end
+end
+
+-- Swatch's own Views (View*.lua) draw with the tokens too, as UI
+for _, file in ipairs(swatchFiles) do
+    if file:find("^View") then
+        local text = read(repo .. "/swatch/src/" .. file) or ""
+        check(text:find("local UI = ns.UI", 1, true) ~= nil, file .. " reads the tokens through the sealed front")
+        uses(text, { UI = true }, "swatch/src/" .. file)
     end
 end
 print(("(%d addon%s other than Swatch use Swatch.UI)"):format(users, users == 1 and "" or "s"))

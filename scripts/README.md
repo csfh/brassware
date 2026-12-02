@@ -11,7 +11,8 @@ script and the icon builder. They expect the addon repositories to be checked ou
 | `tests/test_addons.lua` | loads each addon's real `Minimap.lua` against a stub game and a fake Brassware |
 | `tests/test_media.lua` | checks Swatch's media against its files (a file Swatch.UI draws itself counts) and against the names Atelier's presets and Tally's bar ask for |
 | `tests/test_atelier.lua` | Atelier's real `Catalog.lua`, `Types.lua` and `Api.lua` with Tally on top |
-| `tests/test_tokens.lua` | Swatch.UI across the set: every Swatch name a token uses is registered, and every addon that uses the tokens declares `## Dependencies: Swatch`, reads only tokens that exist and writes none |
+| `tests/test_tokens.lua` | Swatch.UI across the set: every Swatch name a token uses is registered, and every addon that uses the tokens (and Swatch's own Views) declares `## Dependencies: Swatch`, reads only tokens that exist and writes none |
+| `tests/test_mvc.lua` | an addon on Swatch's Views (Garrison) keeps only models and controllers: no drawing call, no frame that shows, no token, no style value, only Views and options that exist, and `## Dependencies: Swatch` |
 | `release.sh` | builds an addon's installable zip (`<Addon>/` from `src/`, without `Art/`) and, with `--publish`, makes the GitHub Release of it |
 | `test_release.sh` | tests the zip `release.sh` builds |
 | `tools/make_icons.py` | rebuilds every addon's icon texture from its painted `src/Art/Icon.png` (needs Pillow and NumPy) |
