@@ -35,6 +35,9 @@ button, and hovering it shows the addon's own tooltip. Without Brassware nothing
 
 ## For addons: how to join
 
+(The set's design tokens are not here but in Swatch, as `Swatch.UI`: an addon that uses them declares
+`## Dependencies: Swatch`; see Swatch's README.)
+
 Brassware is an **optional** dependency (`## OptionalDeps: Brassware` in the addon's toc). The addon checks for the global
 `Brassware` **at `PLAYER_LOGIN`**, when every addon has loaded, so load order never matters, and registers its button
 instead of drawing one:

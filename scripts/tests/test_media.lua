@@ -5,7 +5,8 @@
 --   lua5.1 brassware/scripts/tests/test_media.lua        (from anywhere; needs ls; the repositories sit side by side)
 --
 --   1. every font and texture Swatch.lua registers has its file in Swatch/Media
---   2. every file in Swatch/Media is registered (a texture the generators wrote that Swatch does not offer)
+--   2. every file in Swatch/Media is registered (a texture the generators wrote that Swatch does not offer), or is one
+--      Swatch.UI's own helpers draw (the soft shadow's pieces, which no other addon picks from a list)
 --   3. every media name Atelier's built-in presets use is registered, as the media type it names (and a path a
 --      preset value carries, if one ever does, is the one Swatch registered: the game looks files up by name)
 --   4. every media name Tally's bar asks for (Tally.MEDIA) is registered, as the type it names
@@ -71,12 +72,27 @@ for _, entry in ipairs(order) do
     end
 end
 
+-- the files Swatch.UI's tokens name themselves (UI.lua, loaded on its own: it is pure data)
+local uiFile = {}
+local uiNs = {}
+assert(loadfile(repo .. "/swatch/src/UI.lua"))("Swatch", uiNs)
+for _, value in pairs(uiNs.UI) do
+    local file = type(value) == "table" and type(value.file) == "string" and onDisk(value.file)
+    if file then
+        uiFile[file] = true
+        local handle = io.open(file, "rb")
+        check(handle ~= nil, ("Swatch.UI names a file that is missing: %s"):format(value.file))
+        if handle then handle:close() end
+    end
+end
+check(next(uiFile) ~= nil, "Swatch.UI names files of its own (the shadow's)")
+
 for _, sub in ipairs({ { "Fonts", "%.ttf$" }, { "Textures", "%.tga$" } }) do
     local dir = repo .. "/swatch/src/Media/" .. sub[1]
     for _, name in ipairs(listing(dir)) do
         if name:find(sub[2]) then
-            check(registeredFile[dir .. "/" .. name],
-                ("%s/%s is in Swatch but Swatch.lua does not register it"):format(sub[1], name))
+            check(registeredFile[dir .. "/" .. name] or uiFile[dir .. "/" .. name],
+                ("%s/%s is in Swatch but neither Swatch.lua registers it nor Swatch.UI uses it"):format(sub[1], name))
         end
     end
 end
