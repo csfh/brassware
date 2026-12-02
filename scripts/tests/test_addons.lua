@@ -1,4 +1,4 @@
--- Contract test: the eight addons and Brassware. Loads each addon's real Minimap.lua against a stub game and a fake
+-- Contract test: the nine addons and Brassware. Loads each addon's real Minimap.lua against a stub game and a fake
 -- Brassware, and checks what the addon does with it:
 --   grouped    (Brassware is there and takes the entry): one Register with the right id, title, icon, click and tooltip;
 --              no button of its own on the rim; its show/hide switch (and a reset, where there is one) reaches
@@ -76,6 +76,22 @@ local SPECS = {
         reset = function(_, api, globals) globals.AutomatonDB.minimap = {}; api.refreshMinimapButton() end,
         shownNow = function(_, api) return api.isMinimapButtonShown() end,
         login = function(_, api) api.createMinimapButton() end, -- (Events.lua calls it at PLAYER_LOGIN)
+    },
+    {
+        name = "Garrison", path = "garrison/src/Minimap.lua", icon = "Interface\\AddOns\\Garrison\\Media\\Garrison",
+        make = function(hits, globals)
+            globals.GarrisonDB = { minimap = {} }
+            local ns = { openSettings = function() hits.left = (hits.left or 0) + 1 end }
+            ns.db = function() return globals.GarrisonDB end
+            ns.DEFAULTS = { minimap = { angle = 20 } } -- (Garrison.lua's defaults, which Minimap.lua falls back on)
+            return ns, { GarrisonDB = globals.GarrisonDB }, ns
+        end,
+        savedHidden = function(globals) globals.GarrisonDB = { minimap = { hide = true, angle = 33 } } end,
+        angleOf = function(globals) return globals.GarrisonDB.minimap.angle end,
+        switch = function(_, api, on) api.setMinimapButtonShown(on) end,
+        reset = function(_, api, globals) globals.GarrisonDB.minimap = {}; api.refreshMinimapButton() end,
+        shownNow = function(_, api) return api.isMinimapButtonShown() end,
+        login = function(_, api) api.createMinimapButton() end, -- (Sources.lua calls it at PLAYER_LOGIN)
     },
     {
         name = "Halo", path = "halo/src/Minimap.lua", icon = "Interface\\AddOns\\Halo\\Media\\Halo",
@@ -354,12 +370,12 @@ for _, spec in ipairs(SPECS) do
 end
 
 --------------------------------------------------------------------------------
--- End to end: the real Brassware and all eight real Minimap.lua files in one game
+-- End to end: the real Brassware and all nine real Minimap.lua files in one game
 --------------------------------------------------------------------------------
 
--- Everything above tests one side against a fake of the other. Here nothing is fake but the game: the eight addons
+-- Everything above tests one side against a fake of the other. Here nothing is fake but the game: the nine addons
 -- load first and Brassware last (the order that would break a decision taken at load), then the game logs in, and the
--- real button opens the real flyout. It also shows the nine live together: no two frames share a name, and the slash
+-- real button opens the real flyout. It also shows them live together: no two frames share a name, and the slash
 -- commands do not collide.
 do
     W.created = {}
@@ -459,9 +475,9 @@ do
     local cells = cellList()
     local order = {}
     for _, cell in ipairs(cells) do order[#order + 1] = cell.entry.title end
-    check(table.concat(order, ",") == "Almanac,Atelier,Automaton,Halo,Swatch,Tally,Tether,Toaster", "end to end: eight entries by title: " .. table.concat(order, ","))
+    check(table.concat(order, ",") == "Almanac,Atelier,Automaton,Garrison,Halo,Swatch,Tally,Tether,Toaster", "end to end: nine entries by title: " .. table.concat(order, ","))
     local size = W.last(flyout, "SetSize")
-    check(size[1] == 174 and size[2] == 288, "end to end: in a 174 x 288 list, a row each")
+    check(size[1] == 174 and size[2] == 322, "end to end: in a 174 x 322 list, a row each")
     for i, spec in ipairs(SPECS) do
         check(cells[i].label.text == spec.name, "end to end: row " .. i .. " is named " .. spec.name)
     end
@@ -490,13 +506,13 @@ do
     end
 
     -- one addon turns its button off in its own settings
-    SPECS[4].switch(nss.Halo, apis.Halo, false)
-    check(#cellList() == 7 and flyout.shown == true, "end to end: Halo's own switch takes Halo out of the open flyout (7 left)")
+    SPECS[5].switch(nss.Halo, apis.Halo, false)
+    check(#cellList() == 8 and flyout.shown == true, "end to end: Halo's own switch takes Halo out of the open flyout (8 left)")
     local left = {}
     for _, cell in ipairs(cellList()) do left[#left + 1] = cell.entry.title end
-    check(table.concat(left, ",") == "Almanac,Atelier,Automaton,Swatch,Tally,Tether,Toaster", "end to end: the others stay in order: " .. table.concat(left, ","))
-    SPECS[4].switch(nss.Halo, apis.Halo, true)
-    check(#cellList() == 8, "end to end: and turning it back on returns it")
+    check(table.concat(left, ",") == "Almanac,Atelier,Automaton,Garrison,Swatch,Tally,Tether,Toaster", "end to end: the others stay in order: " .. table.concat(left, ","))
+    SPECS[5].switch(nss.Halo, apis.Halo, true)
+    check(#cellList() == 9, "end to end: and turning it back on returns it")
 
     -- the player hides the Brassware button: the addons have no button on the screen (by design) until it returns
     env.SlashCmdList.BRASSWARE("minimap")

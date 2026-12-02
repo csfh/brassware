@@ -1,6 +1,6 @@
 # Brassware
 
-Part of **Brassware**, our set of World of Warcraft addons (Almanac, Atelier, Automaton, Halo, Swatch, Tally, Tether, Toaster). This is the
+Part of **Brassware**, our set of World of Warcraft addons (Almanac, Atelier, Automaton, Garrison, Halo, Swatch, Tally, Tether, Toaster). This is the
 addon of the same name: **one minimap button for all of them.**
 
 Each of our addons has its own round minimap button. With Brassware installed they stop drawing those on the minimap's
@@ -88,7 +88,7 @@ magenta ring), crops so the subject fills the mask, and writes an uncompressed 3
 `python3 scripts/tools/make_icons.py [addon ...]`.
 
 Offline checks, run from anywhere with `lua5.1`: `tools/test_brassware.lua` (the registry, the layout, the button and
-the flyout against a stub game; `tools/world.lua` is the stub) and `scripts/tests/test_addons.lua` (loads each of the eight
+the flyout against a stub game; `tools/world.lua` is the stub) and `scripts/tests/test_addons.lua` (loads each of the nine
 addons' real `Minimap.lua` and checks what they do with a Brassware that takes, refuses or is missing) and
 `tools/test_discover.lua` (the other addons' buttons: what is found and filtered, the two groups and the rule, the
 columns) and `tools/test_tuck.lua` (taking them off the rim and giving them back), `tools/test_names.lua` (the names) and `tools/test_width.lua` (how wide the flyout is). None can show how it looks in the game, or that the client's real buttons, and the addons that own them, behave like the stubs.

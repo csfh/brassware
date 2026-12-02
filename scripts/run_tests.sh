@@ -11,7 +11,7 @@ set -uo pipefail
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 wow="$(cd "$here/../.." && pwd)"
 repos=("$@")
-[ ${#repos[@]} -gt 0 ] || repos=(almanac atelier automaton brassware halo swatch tally tether toaster)
+[ ${#repos[@]} -gt 0 ] || repos=(almanac atelier automaton brassware garrison halo swatch tally tether toaster)
 
 failed=0
 passed=0

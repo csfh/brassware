@@ -9,6 +9,7 @@
 --   3. every media name Atelier's built-in presets use is registered, as the media type it names (and a path a
 --      preset value carries, if one ever does, is the one Swatch registered: the game looks files up by name)
 --   4. every media name Tally's bar asks for (Tally.MEDIA) is registered, as the type it names
+--   5. the same for Garrison's bars (Garrison.MEDIA)
 
 local here = (arg and arg[0] or ""):match("^(.*)/[^/]*$") or "."
 local repo = here .. "/../../.."
@@ -126,6 +127,24 @@ for kind, want in pairs(tally.MEDIA or {}) do
         ("Tally asks for %s %s %q, which Swatch does not register"):format(kind, want[1], want[2]))
 end
 check(asked >= 6, "Tally.MEDIA names the bar's six media (fill, face, border, gloss, spark, font)")
+
+--------------------------------------------------------------------------------
+-- 5. Garrison's bars
+--------------------------------------------------------------------------------
+
+local garrisonEnv = setmetatable({}, { __index = _G })
+garrisonEnv._G = garrisonEnv -- Garrison.lua sets the global Garrison; here it sets this one
+local garrisonChunk = assert(loadfile(repo .. "/garrison/src/Garrison.lua"))
+setfenv(garrisonChunk, garrisonEnv)
+local garrison = {}
+garrisonChunk("Garrison", garrison)
+asked = 0
+for kind, want in pairs(garrison.MEDIA or {}) do
+    asked = asked + 1
+    check(LSM:Fetch(want[1], want[2]) ~= nil,
+        ("Garrison asks for %s %s %q, which Swatch does not register"):format(kind, want[1], want[2]))
+end
+check(asked >= 6, "Garrison.MEDIA names the bars' six media (fill, face, border, gloss, spark, font)")
 
 print(("%d passed, %d failed"):format(passed, failed))
 os.exit(failed == 0 and 0 or 1)
